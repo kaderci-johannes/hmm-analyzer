@@ -83,7 +83,7 @@ std::atomic<bool> __continueRunning = true;
  * sublead - is 1
  */
 enum MuonType {kLead=0, kSubLead=1};
-double _muonMatchedPt = 24.;
+double _muonMatchedPt = 26.;
 double _muonMatchedEta = 2.4;
 double _leadmuonPt = 26.;
 double _subleadmuonPt = 20.;
@@ -1525,6 +1525,7 @@ void process()
 		muons->push_back(std::move(mu));
 		}
 
+		// Sort muons by corrected pT (highest first)
 		std::sort(
 			muons->begin(),
 				  muons->end(),
@@ -1723,6 +1724,8 @@ void process()
 					jer = JER(jet._eta, jet._ptcorr, rho, *cset_jerc, jerScaleName, jerResName);
 				}
 				catch(...){
+					cout<<"LAST VALUES:"<<endl;
+					cout<<"Jet pt: "<<jet._ptcorr<<", Jet eta: "<<jet._eta<<", Jet rho: "<<rho<<endl;
 					throw std::runtime_error("JER error.");
 				}
 				double scale = jer.first;
@@ -1829,6 +1832,8 @@ void process()
 			if(__isMC) pu *= PU(Pileup_nTrueInt, *cset_puweight, puName);
 		}
 		catch(...){
+			cout<<"LAST VALUES:"<<endl;
+			cout<<"Pileup_nTrueInt: "<<Pileup_nTrueInt<<endl;
 			throw std::runtime_error("PU cset error");
 		}
 
