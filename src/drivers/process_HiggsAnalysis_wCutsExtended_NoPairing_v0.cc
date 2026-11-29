@@ -1944,10 +1944,14 @@ void process()
 				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
 				sf_muid2 *= muon_ID_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
 				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_mutrig *= muon_HLT_SF(triggerMuon->_pt, triggerMuon->_eta, year, "nominal", *cset_muonZ);
+				sf_mutrig *= muon_HLT_SF(triggerMuon->_pt, triggerMuon->_eta, year, "nominal", *cset_muonZ);	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}
 			catch(...){
+				cout<<"LAST VALUES:"<<endl;
+				cout<<"Muon1 pt: "<<muons1.at(0)._pt<<", Muon1 eta: "<<muons1.at(0)._eta<<endl;
+				cout<<"Muon2 pt: "<<muons2.at(0)._pt<<", Muon2 eta: "<<muons2.at(0)._eta<<endl;
+				cout<<"TMuon pt: "<<triggerMuon->_pt<<", TMuon eta: "<<triggerMuon->_eta<<endl;
 				throw std::runtime_error("Muon Z error.");
 			}
 		}
