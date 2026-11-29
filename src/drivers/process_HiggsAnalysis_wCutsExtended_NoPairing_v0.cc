@@ -317,7 +317,7 @@ bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons -
 	for(const auto& m : *M){
 		if(m._ptcorr>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
-	if(Nmu != 2) return true;
+	return Nmu != 2;
 }
 
 bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons - NOT VH
@@ -655,10 +655,11 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 		}
 	}
 
-	if(isNtuple){
+	if(isNtuple && __isMC){
 		for(auto jet : jets_selected){
-			btag_sf_l *= BTAG("L", 4, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
-			btag_sf_m *= BTAG("M", 4, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
+			if(std::abs(jet._eta) >= 2.5) continue;
+			btag_sf_l *= BTAG("L", jet._hadronFlavour, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
+			btag_sf_m *= BTAG("M", jet._hadronFlavour, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
 		}
 	}
 
@@ -1043,7 +1044,7 @@ void process()
 
 //	if(streamer._chain->GetBranch("Jet_jetId")){
 //		streamer._chain->SetBranchAddress("Jet_jetId", &Jet_jetId);
-	}
+//	}
 
 	if(__isMC){
 		streamer._chain->SetBranchAddress("genWeight", &genWeight);
@@ -1395,7 +1396,7 @@ void process()
 	{
 		mode0=false;
 		mode1=false;
-		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf=1.; pu = 1.; passCategorize=false;
+		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf_btag_l=1.; sf_btag_m=1.; sf=1.; pu = 1.; passCategorize=false;
 //		if(i>100000) break;		// Limit number of events for testing purposes
 		trigobjs->clear();
 		electrons->clear();
@@ -1878,7 +1879,7 @@ void process()
 					if(-0.5 > jet._eta || jet._eta > -0.1) continue;
 					if(-2.1 > jet._phi || jet._phi > -1.8) continue;
 					if(jet._neEmEF < 0.9 && jet._chEmEF < 0.9) continue;
-					if(std::abs(std::remainder(MET_phi-jet._phi, 2.0*M_PI) < 2.9)) continue;
+					if(std::abs(std::remainder(MET_phi-jet._phi, 2.0*M_PI)) < 2.9) continue;
 					nFlag++;
 				}
 			}
