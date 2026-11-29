@@ -83,7 +83,7 @@ std::atomic<bool> __continueRunning = true;
  * sublead - is 1
  */
 enum MuonType {kLead=0, kSubLead=1};
-double _muonMatchedPt = 26.;
+double _muonMatchedPt = 24.;
 double _muonMatchedEta = 2.4;
 double _leadmuonPt = 26.;
 double _subleadmuonPt = 20.;
@@ -266,7 +266,7 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 
 //	double corrected_pt = corrBSPt(m, csets, isMC, evt, lumi);
 //	double corrected_pt = m._ptcorr;
-	if(m._pt < _muonMatchedPt) return false;
+	if(m._ptcorr < _muonMatchedPt) return false;
 
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
@@ -284,7 +284,7 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 	if(!mu._isMedium)
 		return false;
 
-	if(mu._pfRelIso04_all >= 0.20)
+	if(mu._pfRelIso04_all >= 0.25)
 		return false;
 
 	if(std::abs(mu._eta) >= _muonMatchedEta)
@@ -311,16 +311,17 @@ bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vecto
 	return OS && passLead && passSublead && passHLT;
 }
 
-bool vetoExtraLeptons(Electrons* E, Muons* M, bool isMC, uint32_t evt = 0, uint32_t lumi = 0)		// exclude events with certain extra leptons - NOT VH
-{
-	if(!M || M->empty()) return true;	// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
+bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons - NOT VH
+	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		if(m._ptcorr>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25 && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1) Nmu++;
+		if(m._ptcorr>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	if(Nmu != 2) return true;
+}
 
-	if(!E || E->empty()) return false;	// No electron, no reason to veto.
+bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons - NOT VH
+	if(!E || E->empty()) return false;		// No electron, no reason to veto.
 	for(const auto& e : *E) if(e._pt > 20 && std::abs(e._eta) < 2.5 && e._mvaIso_WP90) return true;
 	return false;
 }
@@ -333,7 +334,7 @@ float jetMuondR(float jeta,float jphi, float meta, float mphi)
 	return p4j.DeltaR(p4m);
 }
 
-void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event const& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
+void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event const& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, double& btag_sf_l, double& btag_sf_m, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, bool& bveto, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
 {
 	// Muons
 	TLorentzVector p4m1, p4m2, p4m1_corr, p4m2_corr;
@@ -358,7 +359,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	TLorentzVector p4dimuon_corr = p4m1_corr + p4m2_corr;
 
 	if(p4dimuon.M()<50. || p4dimuon.M()>200.) return;
-	if(!isMC && isNtuple && p4dimuon_corr.M()>115. && p4dimuon_corr.M()<135.) return;
+	if(!isMC && isNtuple && p4dimuon.M()>=115. && p4dimuon.M()<=135.) return;
 	dimuon._mass = p4dimuon.M();
 	dimuon._masscorr = p4dimuon_corr.M();
 	dimuon._pt = p4dimuon.Pt();
@@ -634,9 +635,30 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	int nb_loose=0;
 	for(auto jet : jets_selected){
 		if(std::abs(jet._eta)<2.5){
-			if(jet._btag>btag_m) return;			// Medium b-tag cut
-			if(jet._btag>btag_l) nb_loose++;		// Loose b-tag cut
-			if(nb_loose>1) return;
+			if(jet._btag>btag_m){				// Medium b-tag cut
+				if(__isNtuple){
+					bveto=true;
+				}
+				else{
+					return;
+				}
+			}
+			if(jet._btag>btag_l) nb_loose++;	// Loose b-tag cut
+			if(nb_loose>1){
+				if(__isNtuple){
+					bveto=true;
+				}
+				else{
+					return;
+				}
+			}
+		}
+	}
+
+	if(isNtuple){
+		for(auto jet : jets_selected){
+			btag_sf_l *= BTAG("L", 4, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
+			btag_sf_m *= BTAG("M", 4, jet._ptcorr, jet._eta, cset_btag, year)[0];	// [0]: Nominal, [1] and [2] are up and down, respectively.
 		}
 	}
 
@@ -1019,8 +1041,8 @@ void process()
 		streamer._chain->SetBranchAddress("Jet_btagUParTAK4B", &Jet_btagUParTAK4B);
 	}
 
-	if(streamer._chain->GetBranch("Jet_jetId")){
-		streamer._chain->SetBranchAddress("Jet_jetId", &Jet_jetId);
+//	if(streamer._chain->GetBranch("Jet_jetId")){
+//		streamer._chain->SetBranchAddress("Jet_jetId", &Jet_jetId);
 	}
 
 	if(__isMC){
@@ -1226,13 +1248,15 @@ void process()
 			}
 		}
 		else if(year==2024){
-			json_files.push_back("2024_1_C_Golden.json");
-			json_files.push_back("2024_1_D_Golden.json");
-			json_files.push_back("2024_1_E_Golden.json");
-			json_files.push_back("2024_1_F_Golden.json");
-			json_files.push_back("2024_1_G_Golden.json");
 			json_files.push_back("2024_1_H_Golden.json");
-			json_files.push_back("2024_1_I_Golden.json");
+			if(!__isNtuple){
+				json_files.push_back("2024_1_C_Golden.json");
+				json_files.push_back("2024_1_D_Golden.json");
+				json_files.push_back("2024_1_E_Golden.json");
+				json_files.push_back("2024_1_F_Golden.json");
+				json_files.push_back("2024_1_G_Golden.json");
+				json_files.push_back("2024_1_I_Golden.json");
+			}
 		}
 
 		for (const auto& fName : json_files){
@@ -1261,7 +1285,8 @@ void process()
 	std::string trig_dec = "HLT_IsoMu24";
 	bool cat_isGGH;
 	bool cat_isVBF;
-	bool vetoextralep;
+	bool electronveto;
+	bool extramuonveto;
 	bool bveto;
 	bool passCategorize;
 	bool mode0, mode1;
@@ -1273,7 +1298,7 @@ void process()
 	Float_t Jet_pt_corr[100], Jet_eta_corr[100], Jet_phi_corr[100];
 	Float_t Dijet_pt=0., Dijet_eta=0., Dijet_mass=0., Dijet_deta=0.;
 
-	double sf_muid1, sf_muiso1, sf_muid2, sf_muiso2, sf_mutrig, sf, pu;
+	double sf_muid1, sf_muiso1, sf_muid2, sf_muiso2, sf_mutrig, sf_btag_l, sf_btag_m, sf, pu;
 
 	std::string MET_coll = "PuppiMET";
 	if(__isNtuple){
@@ -1291,8 +1316,8 @@ void process()
 		ntuple->Branch("cat_isVBF", &cat_isVBF);
 		ntuple->Branch("mode0", &mode0);
 		ntuple->Branch("mode1", &mode1);
-//		ntuple->Branch("vetoExtraLeptons", &vetoextralep);
-//		ntuple->Branch("b_veto", &bveto);
+		ntuple->Branch("e_veto", &electronveto);
+		ntuple->Branch("b_veto", &bveto);
 
 		ntuple->Branch("nMuon", &nMuon, "nMuon/I");
 		ntuple->Branch("Muon_pt", Muon_pt, "Muon_pt[nMuon]/F");
@@ -1347,6 +1372,8 @@ void process()
 		ntuple->Branch("w_muid2",&sf_muid2);
 		ntuple->Branch("w_muiso2",&sf_muiso2);
 		ntuple->Branch("w_mutrig",&sf_mutrig);
+		ntuple->Branch("sf_btag_l", &sf_btag_l, "sf_btag_l/D");
+		ntuple->Branch("sf_btag_m", &sf_btag_m, "sf_btag_m/D");
 
 		ntuple->Branch("Flag_goodVertices", &Flag_goodVertices);
 		ntuple->Branch("Flag_globalSuperTightHalo2016Filter", &Flag_globalSuperTightHalo2016Filter);
@@ -1496,6 +1523,15 @@ void process()
 			}
 		muons->push_back(std::move(mu));
 		}
+
+		std::sort(
+			muons->begin(),
+				  muons->end(),
+				  [](const Muon& a, const Muon& b) {
+					  return a._ptcorr > b._ptcorr;
+				  }
+		);
+
 		Muon dimuon;	// Pull the dimuon parameters (mass, pt, etc.) out of categorize ().
 
 		for (size_t i=0; i<nTrigObj; i++) {
@@ -1634,7 +1670,7 @@ void process()
 			jet._ptcorr *=  rawscale;
 			double jecfast, jecrel, jecabs, jecres, jecfactor;
 			try{
-				if(year==2024 && jet._ptcorr<30 && std::abs(jet._eta)>=2.0 && std::abs(jet._eta)<2.5){
+				if(year==2024 && jet._ptcorr<30 && std::abs(jet._eta)>2.0 && std::abs(jet._eta)<2.5){
 					double mctruth_corr_pt = 30.;
 					jecfast = __isMC ? JEC(jet._area, jet._eta, mctruth_corr_pt, rho, *cset_jerc, jecNameFast) : JEC(jet._area, jet._eta, jet._ptcorr, rho, *cset_jerc, jecNameFast);
 					jet._ptcorr *= jecfast;
@@ -1680,6 +1716,7 @@ void process()
 			}
 			jecfactor = jecfast*jecrel*jecabs*jecres;
 			jet._mass *= jecfactor;
+			if(jet._ptcorr < 15.0) continue;
 			if(__isMC){
 				try{
 					jer = JER(jet._eta, jet._ptcorr, rho, *cset_jerc, jerScaleName, jerResName);
@@ -1717,9 +1754,9 @@ void process()
 			Jet_eta_corr[i] = jet._eta;
 			Jet_phi_corr[i] = jet._phi;
 
-			const bool passJetID = (jet._jetId & 4) != 0;
+			const bool passJetID = (jet._jetId & 2) != 0;
 			const bool passEMFraction = (jet._chEmEF + jet._neEmEF) < 0.9;
-			const bool eligibleForVeto = jet._ptcorr > 15.0 && passJetID && passEMFraction;
+			const bool eligibleForVeto = passJetID && passEMFraction;
 
 			if (eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
 				passJetVeto = false;
@@ -1809,7 +1846,8 @@ void process()
 		cat_isGGH = false;
 		cat_isVBF = false;
 		bveto = false;
-		vetoextralep = vetoExtraLeptons(electrons, muons, __isMC, event, luminosityBlock);
+		electronveto = vetoElectrons(electrons);
+		extramuonveto = vetoExtraMuons(muons);
 
 //		Selections
 //
@@ -1840,7 +1878,7 @@ void process()
 					if(-0.5 > jet._eta || jet._eta > -0.1) continue;
 					if(-2.1 > jet._phi || jet._phi > -1.8) continue;
 					if(jet._neEmEF < 0.9 && jet._chEmEF < 0.9) continue;
-					if(std::remainder(MET_phi-jet._phi, 2.0*M_PI) < 2.9) continue;
+					if(std::abs(std::remainder(MET_phi-jet._phi, 2.0*M_PI) < 2.9)) continue;
 					nFlag++;
 				}
 			}
@@ -1859,7 +1897,8 @@ void process()
 //		setNoMuonCuts.hFsrPhotonphi->Fill(phi);
 //		setNoMuonCuts.hFsrPhotonpteta->Fill(eta, pt);
 
-		if(vetoextralep) continue;
+		if(electronveto && !__isNtuple) continue;
+		if(extramuonveto) continue;
 
 //		prepare the pairs of muons
 //
@@ -1917,7 +1956,7 @@ void process()
 		int nJet_selected = 0;
 		for (Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it)
 		{
-			if(year==2024 && std::abs(it->_eta)>=2.5 && std::abs(it->_eta)<3.0){
+			if(year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0){
 				if (it->_ptcorr>50 && std::abs(it->_eta)<4.7 && (it->_jetId & 2) != 0)
 				{
 					if (jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 &&
@@ -1993,7 +2032,7 @@ void process()
 
 
 		categorize(trigobjs, jets_selected, p4jets, nJet_selected, dijet, muons1.at(0), muons2.at(0), dimuon, fsrphotons, vtx, *met, event_,
-				   effroot, isGenJet, *cset_btag, Y, cat_isGGH, cat_isVBF, mode0, mode1, passCategorize, __isMC, __isNtuple, pu*sf, 0, i, genWeight);
+				   effroot, isGenJet, *cset_btag, Y, sf_btag_l, sf_btag_m, cat_isGGH, cat_isVBF, mode0, mode1, bveto, passCategorize, __isMC, __isNtuple, pu*sf, 0, i, genWeight);
 
 		Dimuon_mass = dimuon._mass;
 		Dimuon_pt = dimuon._pt;

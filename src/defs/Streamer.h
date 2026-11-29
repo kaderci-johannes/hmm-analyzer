@@ -50,13 +50,17 @@ namespace analysis
 			chainup();
 		}
 
-		inline void Streamer::chainup()
-		{
+		inline void Streamer::chainup(){
 			std::cout << "### Chaining all the data files" << std::endl;
 			std::ifstream input(_inputname);
-			for (std::string line; std::getline(input, line); )
-			{
-				_chain->Add(TString(line.c_str()));
+			for(std::string line; std::getline(input, line); ){
+				const Long64_t nEntriesBefore = _chain->GetEntries();
+				if(_chain->Add(TString(line.c_str()), 0) == 0){
+					throw std::runtime_error("Failed to read file: " + line);
+				}
+				else if(_chain->GetEntries() == nEntriesBefore){
+					throw std::runtime_error("File contains zero events: " + line);
+				}
 			}
 
 			gErrorIgnoreLevel = kFatal;
