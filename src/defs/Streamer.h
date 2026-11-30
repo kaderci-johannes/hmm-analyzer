@@ -53,28 +53,36 @@ namespace analysis
 		inline void Streamer::chainup(){
 			std::cout << "### Chaining all the data files" << std::endl;
 			std::ifstream input(_inputname);
+
+			if (!input.is_open()){
+				throw std::runtime_error(
+					"Failed to open input list: " + _inputname
+				);
+			}
+
 			for(std::string line; std::getline(input, line); ){
-				gErrorIgnoreLevel = kWarning;
+				const Int_t previousErrorLevel = gErrorIgnoreLevel;
+				gErrorIgnoreLevel = kError;
 				const Long64_t nEntriesBefore = _chain->GetEntries();
 				bool isNotRead = (_chain->Add(TString(line.c_str()), 0) == 0);
-				gErrorIgnoreLevel = kUnset;
+				gErrorIgnoreLevel = previousErrorLevel;
 
 				if(isNotRead){
 					throw std::runtime_error("Failed to read file: " + line);
 				}
 
-				gErrorIgnoreLevel = kFatal;
+				gErrorIgnoreLevel = kError;
 				const Long64_t nEntriesAfter = _chain->GetEntries();
-				gErrorIgnoreLevel = kUnset;
+				gErrorIgnoreLevel = previousErrorLevel;
 
 				if(nEntriesAfter == nEntriesBefore){
 					throw std::runtime_error("File contains zero events: " + line);
 				}
 			}
 
-			gErrorIgnoreLevel = kFatal;
-			int Ent = _chain->GetEntries();
-			gErrorIgnoreLevel = kUnset;
+			gErrorIgnoreLevel = kError;
+			Long64_t Ent = _chain->GetEntries();
+			gErrorIgnoreLevel = previousErrorLevel;
 			if(Ent==0){
 				throw std::invalid_argument("Invalid list file or no events!");
 			}
