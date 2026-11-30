@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 #include <iostream>
+#include <stdexcept>
 
 #include <TError.h>
 
@@ -51,6 +52,9 @@ namespace analysis
 		}
 
 		inline void Streamer::chainup(){
+			if(_chain == nullptr){
+				throw std::runtime_error("TChain is not initialized!");
+			}
 			std::cout << "### Chaining all the data files" << std::endl;
 			std::ifstream input(_inputname);
 
@@ -75,13 +79,21 @@ namespace analysis
 					throw std::runtime_error("File contains zero events: " + line);
 				}
 			}
+
+			if(input.bad()){
+				throw std::runtime_error(
+					"Error while reading input list: " + _inputname
+				);
+			}
+
 			gErrorIgnoreLevel = kError;
 			Long64_t Ent = _chain->GetEntries();
+			Int_t nFile = _chain->GetNtrees();
 			gErrorIgnoreLevel = previousErrorLevel;
-			if(Ent==0){
+			if(Ent<=0){
 				throw std::invalid_argument("Invalid list file or no events!");
 			}
-			std::cout << std::endl << "### Total Entries = " << Ent
+			std::cout << std::endl << "### Total Files   = " << nFile << endl << "### Total Entries = " << Ent
 				<< "\n\n";
 		}
 	}
