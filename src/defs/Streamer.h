@@ -54,11 +54,20 @@ namespace analysis
 			std::cout << "### Chaining all the data files" << std::endl;
 			std::ifstream input(_inputname);
 			for(std::string line; std::getline(input, line); ){
+				gErrorIgnoreLevel = kWarning;
 				const Long64_t nEntriesBefore = _chain->GetEntries();
-				if(_chain->Add(TString(line.c_str()), 0) == 0){
+				bool isNotRead = (_chain->Add(TString(line.c_str()), 0) == 0);
+				gErrorIgnoreLevel = kUnset;
+
+				if(isNotRead){
 					throw std::runtime_error("Failed to read file: " + line);
 				}
-				else if(_chain->GetEntries() == nEntriesBefore){
+
+				gErrorIgnoreLevel = kFatal;
+				const Long64_t nEntriesAfter = _chain->GetEntries();
+				gErrorIgnoreLevel = kUnset;
+
+				if(nEntriesAfter == nEntriesBefore){
 					throw std::runtime_error("File contains zero events: " + line);
 				}
 			}

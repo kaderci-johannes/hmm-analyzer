@@ -1173,7 +1173,7 @@ void process()
 	SET_BRANCH_FLOAT_ARRAY(FsrPhoton_eta);
 	SET_BRANCH_FLOAT_ARRAY(FsrPhoton_relIso03);
 	SET_BRANCH_FLOAT_ARRAY(FsrPhoton_dROverEt2);
-	SET_BRANCH_INT_ARRAY(FsrPhoton_muonIdx);
+	SET_BRANCH_SHORT_ARRAY(FsrPhoton_muonIdx);
 
 	trigobjs = new std::vector<TrigObj>();
 	electrons = new std::vector<Electron>();
