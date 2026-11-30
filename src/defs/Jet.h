@@ -41,6 +41,7 @@ namespace analysis
 					_muEF = 0;
 					_chMult = 0;
 					_neMult = 0;
+					_idx = 0;
 
 					_chf = 0;
 					_nhf = 0;
@@ -105,6 +106,7 @@ namespace analysis
 				float _muEF;
 				int _chMult;
 				int _neMult;
+				Short_t _idx;
 
 				float _chf;
 				float _nhf;

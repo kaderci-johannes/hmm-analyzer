@@ -189,7 +189,7 @@ bool passVertex(Vertices* v)
 
 bool passMuon(Muon const& m, MuonType id=kLead)
 {
-	float pt = m._pt;
+	float pt = m._ptcorr;
 	float eta = std::abs(m._eta);
 	float dxy = std::abs(m._dxy);
 	float dz = std::abs(m._dz);
@@ -315,7 +315,7 @@ bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons -
 	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		if(m._ptcorr>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
+		if(m._pt>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
 }
@@ -742,17 +742,17 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	{
 		mode0=true;
 		mode1=false;
-		TLorentzVector p4lead; //= p4jets[0];
-		TLorentzVector p4sub; //= p4jets[1];
-		for(auto p4jet : p4jets){
-			if(p4jet.Pt() > p4lead.Pt()){
-				p4sub = p4lead;
-				p4lead = p4jet;
-			}
-			else if(p4jet.Pt() > p4sub.Pt()){
-				p4sub = p4jet;
-			}
-		}
+		TLorentzVector p4lead = p4jets[0];
+		TLorentzVector p4sub = p4jets[1];
+//		for(auto p4jet : p4jets){
+//			if(p4jet.Pt() > p4lead.Pt()){
+//				p4sub = p4lead;
+//				p4lead = p4jet;
+//			}
+//			else if(p4jet.Pt() > p4sub.Pt()){
+//				p4sub = p4jet;
+//			}
+//		}
 
 		for(auto p4jet : p4jets) if(p4sub.Pt() <= p4jet.Pt() && p4jet.Pt() < p4lead.Pt()) p4sub = p4jet;
 
@@ -772,7 +772,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 			mode0=false;
 			mode1=true;
 		}
-		if((p4lead.Pt()<35 || p4sub.Pt()<30 || dijetmass<400 || detajj<2.5)){
+		if((p4lead.Pt()<=35 || p4sub.Pt()<=30 || dijetmass<=400 || detajj<=2.5)){
 			cat_isGGH=true;
 			if(!__isNtuple){
 				for(auto hSet : {set2Jets, setAllJets}){
@@ -1131,24 +1131,24 @@ void process()
 	//	SET_BRANCH_BOOL_ARRAY(Muon_tightId);
 
 //	MET_* branches
-	Float_t MET_pt=0.f;
-	Float_t MET_phi=0.f;
-	if(streamer._chain->GetBranch("PuppiMET_pt")){
-		streamer._chain->SetBranchAddress("PuppiMET_pt", &MET_pt);
-	}
-	else{
-		streamer._chain->SetBranchAddress("MET_pt", &MET_pt);
-	}
-	if(streamer._chain->GetBranch("PuppiMET_phi")){
-		streamer._chain->SetBranchAddress("PuppiMET_phi", &MET_phi);
-	}
-	else{
-		streamer._chain->SetBranchAddress("MET_phi", &MET_phi);
-	}
+//	Float_t MET_pt=0.f;
+//	Float_t MET_phi=0.f;
+//	if(streamer._chain->GetBranch("PuppiMET_pt")){
+//		streamer._chain->SetBranchAddress("PuppiMET_pt", &MET_pt);
+//	}
+//	else{
+//		streamer._chain->SetBranchAddress("MET_pt", &MET_pt);
+//	}
+//	if(streamer._chain->GetBranch("PuppiMET_phi")){
+//		streamer._chain->SetBranchAddress("PuppiMET_phi", &MET_phi);
+//	}
+//	else{
+//		streamer._chain->SetBranchAddress("MET_phi", &MET_phi);
+//	}
 //	SET_BRANCH_FLOAT(MET_pt);
 //	SET_BRANCH_FLOAT(MET_phi);
-//	SET_BRANCH_FLOAT(PuppiMET_pt);
-//	SET_BRANCH_FLOAT(PuppiMET_phi);
+	SET_BRANCH_FLOAT(PuppiMET_pt);
+	SET_BRANCH_FLOAT(PuppiMET_phi);
 
 	SET_BRANCH_FLOAT_ARRAY(Jet_eta);
 	SET_BRANCH_FLOAT_ARRAY(Jet_mass);
@@ -1292,6 +1292,8 @@ void process()
 	bool passCategorize;
 	bool mode0, mode1;
 
+	Short_t jetidx_lead, jetidx_sub;
+	Int_t jetidtight_lead, jetidtight_sub, jetidtightLV_lead, jetidtightLV_sub;
 	Float_t Muon_pt_corr[100], Muon_eta_corr[100], Muon_phi_corr[100];
 	Float_t Dimuon_mass=0., Dimuon_pt=0., Dimuon_mass_corr=0., Dimuon_pt_corr=0.;
 	Float_t mupt_lead=0., mupt_sub=0., mueta_lead=0., mueta_sub=0., jetpt_lead=0., jetpt_sub=0., jeteta_lead=0., jeteta_sub=0.;
@@ -1352,6 +1354,12 @@ void process()
 		ntuple->Branch("Jet_ptsub", &jetpt_sub, "Jet_ptsub/F");
 		ntuple->Branch("Jet_etalead", &jeteta_lead, "Jet_etalead/F");
 		ntuple->Branch("Jet_etasub", &jeteta_sub, "Jet_etasub/F");
+		ntuple->Branch("Jet_idxlead", &jetidx_lead);
+		ntuple->Branch("Jet_idxsub", &jetidx_sub);
+		ntuple->Branch("Jetid_tight_lead", &jetidtight_lead, "Jetid_tight_lead/I");
+		ntuple->Branch("Jetid_tight_sub", &jetidtight_sub, "Jetid_tight_sub/I");
+		ntuple->Branch("Jetid_tightLV_lead", &jetidtightLV_lead, "Jetid_tightLV_lead/I");
+		ntuple->Branch("Jetid_tightLV_sub", &jetidtightLV_sub, "Jetid_tightLV_sub/I");
 		ntuple->Branch("Jet_btagUParTAK4B", Jet_btagUParTAK4B, "Jet_btagUParTAK4B[nJet]/F");
 
 		ntuple->Branch("Dijet_pt", &Dijet_pt, "Dijet_pt/F");
@@ -1359,8 +1367,8 @@ void process()
 		ntuple->Branch("Dijet_mass", &Dijet_mass, "Dijet_mass/F");
 		ntuple->Branch("Dijet_deta", &Dijet_deta, "Dijet_deta/F");
 
-		ntuple->Branch("MET_pt", &MET_pt, "MET_pt/F");
-		ntuple->Branch("MET_phi", &MET_phi, "MET_phi/F");
+		ntuple->Branch("PuppiMET_pt", &PuppiMET_pt, "PuppiMET_pt/F");
+		ntuple->Branch("PuppiMET_phi", &PuppiMET_phi, "PuppiMET_phi/F");
 		ntuple->Branch("MET_collection", &MET_coll);
 
 		if(__isMC){
@@ -1397,6 +1405,7 @@ void process()
 		mode0=false;
 		mode1=false;
 		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf_btag_l=1.; sf_btag_m=1.; sf=1.; pu = 1.; passCategorize=false;
+		jetidtight_lead=0; jetidtight_sub=0; jetidtightLV_lead=0; jetidtightLV_sub=0;
 //		if(i>100000) break;		// Limit number of events for testing purposes
 		trigobjs->clear();
 		electrons->clear();
@@ -1562,6 +1571,10 @@ void process()
 			Jet jet;
 			pair<double, double> jer;
 
+			Jet_pt_corr[i] = -999.;
+			Jet_eta_corr[i] = -999.;
+			Jet_phi_corr[i] = -999.;
+
 			jet._pt = Jet_pt[i];
 			jet._ptcorr = jet._pt;
 			jet._eta = Jet_eta[i];
@@ -1575,7 +1588,7 @@ void process()
 			}
 			else{
 				jet._genJetIdx = -1;
-				jet._hadronFlavour = 0;
+				jet._hadronFlavour = -1;
 			}
 			jet._rawFactor = Jet_rawFactor[i];
 			jet._chHEF = Jet_chHEF[i];
@@ -1585,6 +1598,7 @@ void process()
 			jet._muEF = Jet_muEF[i];
 			jet._chMult = Jet_chMultiplicity[i];
 			jet._neMult = Jet_neMultiplicity[i];
+			jet._idx = i;
 			try{
 				jet._jetId = getJetId(jet._eta, jet._chHEF, jet._neHEF, jet._chEmEF, jet._neEmEF, jet._muEF, jet._chMult, jet._neMult, *cset_jetid);
 			}
@@ -1601,6 +1615,7 @@ void process()
 				<< std::endl;
 				throw;
 			}
+
 			if(year<2024){
 				jet._btag = Jet_btagPNetB[i];
 			}
@@ -1650,7 +1665,7 @@ void process()
 				}
 			}
 			else if(year==2024){
-				if(jet._ptcorr<30 && std::abs(jet._eta)>=2.0 && std::abs(jet._eta)<2.5){
+				if(jet._ptcorr<30 && std::abs(jet._eta)>2.0 && std::abs(jet._eta)<2.5){
 					jecNameFast = __isMC ? "Summer24Prompt24_V5_MC_L1FastJet_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L1FastJet_AK4PFPuppi";
 					jecNameRel = __isMC ? "Summer24Prompt24_V5_MC_L2Relative_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L2Relative_AK4PFPuppi";
 					jecNameAbs = __isMC ? "Summer24Prompt24_V5_MC_L3Absolute_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L3Absolute_AK4PFPuppi";
@@ -1674,7 +1689,7 @@ void process()
 			try{
 				if(year==2024 && jet._ptcorr<30 && std::abs(jet._eta)>2.0 && std::abs(jet._eta)<2.5){
 					double mctruth_corr_pt = 30.;
-					jecfast = __isMC ? JEC(jet._area, jet._eta, mctruth_corr_pt, rho, *cset_jerc, jecNameFast) : JEC(jet._area, jet._eta, jet._ptcorr, rho, *cset_jerc, jecNameFast);
+					jecfast = __isMC ? JEC(jet._area, jet._eta, jet._ptcorr, rho, *cset_jerc, jecNameFast) : JEC(jet._area, jet._eta, jet._ptcorr, rho, *cset_jerc, jecNameFast);
 					jet._ptcorr *= jecfast;
 					if(year>2023 || (year==2023 && period==2)){
 						jecrel = __isMC ? JEC(jet._eta, jet._phi, jet._ptcorr, *cset_jerc, jecNameRel) : JEC(jet._eta, jet._phi, jet._ptcorr, *cset_jerc, jecNameRel);
@@ -1685,7 +1700,7 @@ void process()
 					jet._ptcorr *= jecrel;
 					jecabs = __isMC ? JEC(jet._eta, jet._ptcorr, *cset_jerc, jecNameAbs) : JEC(jet._eta, jet._ptcorr, *cset_jerc, jecNameAbs);
 					jet._ptcorr *= jecabs;
-					jecres = __isMC ? 1. : JEC(run, jet._eta, jet._ptcorr, *cset_jerc, jecNameRes);
+					jecres = __isMC ? 1. : JEC(run, jet._eta, mctruth_corr_pt, *cset_jerc, jecNameRes);
 					jet._ptcorr *= jecres;
 				}
 				else{
@@ -1796,7 +1811,8 @@ void process()
 		event_._lumi = luminosityBlock;
 		event_._event = event;
 
-		met->_pt = MET_pt;
+		met->_pt = PuppiMET_pt;
+		met->_phi = PuppiMET_phi;
 
 		std::string puName;
 		if(__isMC){
@@ -1879,12 +1895,12 @@ void process()
 		if(year<2024){
 			if(run>362433 && run<367144){
 				for(auto& jet : *jets){
-					if(MET_pt<100) continue;
+					if(PuppiMET_pt<100) continue;
 					if(jet._pt<50) continue;
 					if(-0.5 > jet._eta || jet._eta > -0.1) continue;
 					if(-2.1 > jet._phi || jet._phi > -1.8) continue;
 					if(jet._neEmEF < 0.9 && jet._chEmEF < 0.9) continue;
-					if(std::abs(std::remainder(MET_phi-jet._phi, 2.0*M_PI)) < 2.9) continue;
+					if(std::abs(std::remainder(PuppiMET_phi-jet._phi, 2.0*M_PI)) < 2.9) continue;
 					nFlag++;
 				}
 			}
@@ -1945,11 +1961,11 @@ void process()
 			}
 			if(!triggerMuon) continue;
 			try{
-				sf_muid1 *= muon_ID_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muid2 *= muon_ID_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_mutrig *= muon_HLT_SF(triggerMuon->_pt, triggerMuon->_eta, year, "nominal", *cset_muonZ);	// pt >= 26, -2.4 < eta < 2.4
+				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptcorr, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
+				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptcorr, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
+				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptcorr, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
+				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptcorr, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
+				sf_mutrig *= muon_HLT_SF(triggerMuon->_ptcorr, triggerMuon->_eta, year, "nominal", *cset_muonZ);	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}
 			catch(...){
@@ -2017,6 +2033,7 @@ void process()
 			p4jets.push_back(p4);
 		}
 
+		// Leading and subleading jets/muons
 		mupt_lead = muons1.at(0)._ptcorr;
 		mupt_sub = muons2.at(0)._ptcorr;
 		mueta_lead = muons1.at(0)._etacorr;
@@ -2024,20 +2041,38 @@ void process()
 		if(jets_selected.size()>1){
 			jetpt_lead = jets_selected[0]._ptcorr;
 			jeteta_lead = jets_selected[0]._eta;
+			jetidx_lead = jets_selected[0]._idx;
+			jetidtight_lead = jets_selected[0]._jetId & 1;
+			jetidtightLV_lead = jets_selected[0]._jetId & 2;
 			jetpt_sub = jets_selected[1]._ptcorr;
 			jeteta_sub = jets_selected[1]._eta;
+			jetidx_sub = jets_selected[1]._idx;
+			jetidtight_sub = jets_selected[1]._jetId & 1;
+			jetidtightLV_sub = jets_selected[1]._jetId & 2;
 		}
 		else if(jets_selected.size()>0){
 			jetpt_lead = jets_selected[0]._ptcorr;
 			jeteta_lead = jets_selected[0]._eta;
+			jetidx_lead = jets_selected[0]._idx;
+			jetidtight_lead = jets_selected[0]._jetId & 1;
+			jetidtightLV_lead = jets_selected[0]._jetId & 2;
 			jetpt_sub = -999.;
 			jeteta_sub = -999.;
+			jetidx_sub = -1;
+			jetidtight_sub = -1;
+			jetidtightLV_sub = -1;
 		}
 		else{
 			jetpt_lead = -999.;
 			jeteta_lead = -999.;
+			jetidx_lead = -1;
+			jetidtight_lead = -1;
+			jetidtightLV_lead = -1;
 			jetpt_sub = -999.;
 			jeteta_sub = -999.;
+			jetidx_sub = -1;
+			jetidtight_sub = -1;
+			jetidtightLV_sub = -1;
 		}
 
 
