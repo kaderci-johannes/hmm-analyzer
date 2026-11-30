@@ -93,7 +93,7 @@ namespace analysis
 			if(Ent<=0){
 				throw std::invalid_argument("Invalid list file or no events!");
 			}
-			std::cout << std::endl << "### Total Files   = " << nFile << endl << "### Total Entries = " << Ent
+			std::cout << "\n" << "### Total Files   = " << nFile << "\n" << "### Total Entries = " << Ent
 				<< "\n\n";
 		}
 	}
