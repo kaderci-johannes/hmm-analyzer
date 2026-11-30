@@ -60,26 +60,21 @@ namespace analysis
 				);
 			}
 
+			const Int_t previousErrorLevel = gErrorIgnoreLevel;
 			for(std::string line; std::getline(input, line); ){
-				const Int_t previousErrorLevel = gErrorIgnoreLevel;
 				gErrorIgnoreLevel = kError;
 				const Long64_t nEntriesBefore = _chain->GetEntries();
 				bool isNotRead = (_chain->Add(TString(line.c_str()), 0) == 0);
+				const Long64_t nEntriesAfter = _chain->GetEntries();
 				gErrorIgnoreLevel = previousErrorLevel;
 
 				if(isNotRead){
 					throw std::runtime_error("Failed to read file: " + line);
 				}
-
-				gErrorIgnoreLevel = kError;
-				const Long64_t nEntriesAfter = _chain->GetEntries();
-				gErrorIgnoreLevel = previousErrorLevel;
-
 				if(nEntriesAfter == nEntriesBefore){
 					throw std::runtime_error("File contains zero events: " + line);
 				}
 			}
-
 			gErrorIgnoreLevel = kError;
 			Long64_t Ent = _chain->GetEntries();
 			gErrorIgnoreLevel = previousErrorLevel;
