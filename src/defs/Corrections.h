@@ -302,8 +302,9 @@ UChar_t getJetId(float eta, float chHEF, float neHEF, float chEmEF, float neEmEF
 
     UChar_t jetId = 0;
 
-    if(tight) jetId |= 2;
-    if(tightLV) jetId |= 4;
+//  if(loose) jetId |= 1<<0;        // bit 0, deprecated.
+    if(tight) jetId |= 1<<1;        // bit 1
+    if(tightLV) jetId |= 1<<2;      // bit 2
 
     return jetId;
 }
