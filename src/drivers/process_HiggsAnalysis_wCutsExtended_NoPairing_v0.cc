@@ -328,7 +328,7 @@ bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons
 
 float jetMuondR(float jeta,float jphi, float meta, float mphi)
 {
-	return std::hypot(jeta-meta, jphi-mphi);
+	return std::hypot(jeta-meta, std::remainder(jphi-mphi, 2*M_PI));
 }
 
 void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event const& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, double& btag_sf_l, double& btag_sf_m, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, Short_t& jetidx1_lead, Short_t& jetidx1_sub, bool& bveto, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
@@ -1535,7 +1535,7 @@ void process()
 					if(f._pt<=2 || std::abs(f._eta)>=2.4 || f._relIso03>=1.8 || f._dROverEt2>=.012) continue;
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
 					if(mu4.DeltaR(fsr4)>=.5) continue;
-					if(f._dROverEt2<bestD || g==0){
+					if(f._dROverEt2<bestD || best==-1){
 						bestD = f._dROverEt2;
 						best = g;
 					}
