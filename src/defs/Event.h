@@ -22,11 +22,11 @@ namespace analysis
 				}
 				virtual ~Event() {}
 
-				int _run;
-				int _lumi;
+				UInt_t _run;
+				UInt_t _lumi;
 				ULong64_t _event;
-				int _bx;
-				int _orbit;
+				UInt_t _bx;
+				UInt_t _orbit;
 
 		};
 

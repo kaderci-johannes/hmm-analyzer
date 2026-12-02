@@ -25,6 +25,7 @@ namespace analysis
 					_nStations = 0;
 					_nL = 0;
 
+					_ptscare = 0;
 					_normChi2 = 0;
 					_dz = 0;
 					_dxy = 0;
@@ -37,6 +38,7 @@ namespace analysis
 					_nTLs = 0;
 					_nSLs = 0;
 					_fsrPhotonIdx = 0;
+					_idx = 0;
 
 					_vfrTrk = 0;
 					_nvMHits = 0;
@@ -87,6 +89,7 @@ namespace analysis
 				bool _nStations;
 				u_char _nL;
 
+				float _ptscare;
 				float _normChi2;
 				float _dz;
 				float _dxy;
@@ -99,6 +102,7 @@ namespace analysis
 				int _nTLs;
 				int _nSLs;
 				int _fsrPhotonIdx;
+				Short_t _idx;
 
 				float _vfrTrk;
 				int _nvMHits;
