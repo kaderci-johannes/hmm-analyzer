@@ -95,9 +95,8 @@ double _muondxy = 0.5;
 double _muondz = 1.0;
 double _muon_dR = 0.1;
 double _leadJetPt = 35.;
-double _subleadJetPt = 25.;
+double _subleadJetPt = 30.;
 double _metPt = 40.;
-double _dijetMass_VBFTight = 650;
 double _dijetdEta_VBFTight = 3.5;
 double _dijetMass_ggFTight = 400.;
 double _dimuonPt_ggFTight = 50.;
@@ -267,7 +266,7 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 
 //	double corrected_pt = corrBSPt(m, csets, isMC, evt, lumi);
 //	double corrected_pt = m._ptcorr;
-	if(m._ptcorr < _muonMatchedPt) return false;
+	if(m._pt < _muonMatchedPt) return false;
 
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
@@ -307,9 +306,9 @@ bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vecto
 	bool OS = m1._charge*m2._charge == -1;	// Opposite signed muons
 	bool passLead = passMuon(leadmuon, kLead);
 	bool passSublead = passMuon(subleadmuon, kSubLead);
-	bool passHLT = passIsoMu24Leg(trigobjs, m1, /*csets, */isMC, evt, lumi) || passIsoMu24Leg(trigobjs, m2, /*csets, */isMC, evt, lumi);
+//	bool passHLT = passIsoMu24Leg(trigobjs, m1, isMC, evt, lumi) || passIsoMu24Leg(trigobjs, m2, isMC, evt, lumi);
 
-	return OS && passLead && passSublead && passHLT;
+	return OS && passLead && passSublead/* && passHLT*/;
 }
 
 bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons - NOT VH
@@ -329,10 +328,7 @@ bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons
 
 float jetMuondR(float jeta,float jphi, float meta, float mphi)
 {
-	TLorentzVector p4j,p4m;
-	p4j.SetPtEtaPhiM(10, jeta, jphi, 0);
-	p4m.SetPtEtaPhiM(10, meta, mphi, 0);
-	return p4j.DeltaR(p4m);
+	return std::hypot(jeta-meta, jphi-mphi);
 }
 
 void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event const& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, double& btag_sf_l, double& btag_sf_m, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, Short_t& jetidx1_lead, Short_t& jetidx1_sub, bool& bveto, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
@@ -822,8 +818,8 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 						jetidx1_sub = jets_selected[j]._idx;
 					}
 				}
-				if(ptl_max > 35., pts_max > 30, best > 400., deta_max > 2.5) mode1=true;
 			}
+			if(ptl_max > 35. && pts_max > 30 && best > 400. && deta_max > 2.5) mode1=true;
 		}
 		//else cout<<"nJ>=2 Fail pTlead, Mjj, |deta|:"<<p4lead.Pt()<<", "<<dijetmass<<", "<<detajj<<endl;
 	}
@@ -880,64 +876,69 @@ void generatePUMC()
 
 void process()
 {
-	double Norm = __lumi*__sigma_bkg/__sumw;
-	TFile *outroot = new TFile(__outputfilename.c_str(), "recreate");
+	TFile *outroot = nullptr;
 	TFile *effroot=nullptr;
-	if(__efffilename!="") effroot = TFile::Open(__efffilename.c_str(), "r");
-	outroot->cd();
-	setNoVertexCuts.init();
-	setNoMuonCuts.init();
-	setNoCats.init();
-	setnFsrZero.init();
-	setnFsrNonzero.init();
-	setAllJets.init();
-	set2Jets.init();
-	set01Jets.init();
-	setVBFTight.init();
-	setggFTight.init();
-	setggFLoose.init();
-	set01JetsTight.init();
-	set01JetsLoose.init();
-	set01JetsBB.init();
-	set01JetsBO.init();
-	set01JetsBE.init();
-	set01JetsOO.init();
-	set01JetsOE.init();
-	set01JetsEE.init();
-	set01JetsTightBB.init();
-	set01JetsTightBO.init();
-	set01JetsTightBE.init();
-	set01JetsTightOO.init();
-	set01JetsTightOE.init();
-	set01JetsTightEE.init();
-	set01JetsLooseBB.init();
-	set01JetsLooseBO.init();
-	set01JetsLooseBE.init();
-	set01JetsLooseOO.init();
-	set01JetsLooseOE.init();
-	set01JetsLooseEE.init();
+	TFile *fNtuple = nullptr;
+	TTree *ntuple = nullptr;
+	double Norm = __lumi*__sigma_bkg/__sumw;
+	if(!__isNtuple){
+		if(__efffilename!="") effroot = TFile::Open(__efffilename.c_str(), "r");
+		outroot = new TFile(__outputfilename.c_str(), "recreate");
+		outroot->cd();
+		setNoVertexCuts.init();
+		setNoMuonCuts.init();
+		setNoCats.init();
+		setnFsrZero.init();
+		setnFsrNonzero.init();
+		setAllJets.init();
+		set2Jets.init();
+		set01Jets.init();
+		setVBFTight.init();
+		setggFTight.init();
+		setggFLoose.init();
+		set01JetsTight.init();
+		set01JetsLoose.init();
+		set01JetsBB.init();
+		set01JetsBO.init();
+		set01JetsBE.init();
+		set01JetsOO.init();
+		set01JetsOE.init();
+		set01JetsEE.init();
+		set01JetsTightBB.init();
+		set01JetsTightBO.init();
+		set01JetsTightBE.init();
+		set01JetsTightOO.init();
+		set01JetsTightOE.init();
+		set01JetsTightEE.init();
+		set01JetsLooseBB.init();
+		set01JetsLooseBO.init();
+		set01JetsLooseBE.init();
+		set01JetsLooseOO.init();
+		set01JetsLooseOE.init();
+		set01JetsLooseEE.init();
 
-	gDirectory->mkdir("Efficiencies");
-	gDirectory->cd("Efficiencies");
-	h_b_loose = new TH2F("h_b_loose", "h_b_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
-	h_c_loose = new TH2F("h_c_loose", "h_c_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
-	h_l_loose = new TH2F("h_l_loose", "h_l_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
-	h_b_medium = new TH2F("h_b_medium", "h_b_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
-	h_c_medium = new TH2F("h_c_medium", "h_c_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
-	h_l_medium = new TH2F("h_l_medium", "h_l_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
-	h_b_all = new TH2F("h_b_all", "h_b_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
-	h_c_all = new TH2F("h_c_all", "h_c_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
-	h_l_all = new TH2F("h_l_all", "h_l_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
-	h_b_loose->Sumw2();
-	h_c_loose->Sumw2();
-	h_l_loose->Sumw2();
-	h_b_medium->Sumw2();
-	h_c_medium->Sumw2();
-	h_l_medium->Sumw2();
-	h_b_all->Sumw2();
-	h_c_all->Sumw2();
-	h_l_all->Sumw2();
-	gDirectory->cd("../");
+		gDirectory->mkdir("Efficiencies");
+		gDirectory->cd("Efficiencies");
+		h_b_loose = new TH2F("h_b_loose", "h_b_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
+		h_c_loose = new TH2F("h_c_loose", "h_c_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
+		h_l_loose = new TH2F("h_l_loose", "h_l_loose", nPtBins, ptBins, nEtaBins, etaBins);		// Loose
+		h_b_medium = new TH2F("h_b_medium", "h_b_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
+		h_c_medium = new TH2F("h_c_medium", "h_c_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
+		h_l_medium = new TH2F("h_l_medium", "h_l_medium", nPtBins, ptBins, nEtaBins, etaBins);	// Medium
+		h_b_all = new TH2F("h_b_all", "h_b_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
+		h_c_all = new TH2F("h_c_all", "h_c_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
+		h_l_all = new TH2F("h_l_all", "h_l_all", nPtBins, ptBins, nEtaBins, etaBins);				// All
+		h_b_loose->Sumw2();
+		h_c_loose->Sumw2();
+		h_l_loose->Sumw2();
+		h_b_medium->Sumw2();
+		h_c_medium->Sumw2();
+		h_l_medium->Sumw2();
+		h_b_all->Sumw2();
+		h_c_all->Sumw2();
+		h_l_all->Sumw2();
+		gDirectory->cd("../");
+	}
 
 //	hEventWeights = new TH1D("eventWeights", "eventWeights", 100, -1., 1.);
 
@@ -979,8 +980,8 @@ void process()
 	#define ROOT_CHAIN streamer._chain
 
 	bool intt_e=false, intt_m=false, intt_j=false, intt_gj=false, intt_f=false, intt_p=false, intt_t=false, intt_npvs=false, intt_npvsGood=false;
-	Int_t nElectron_s, nMuon_s, nJet_s, nGenJet_s, nFsrPhoton_s, nTrigObj_s, PV_npvs_s, PV_npvsGood_s;
-	UInt_t nElectron_u, nMuon_u, nJet_u, nGenJet_u, nFsrPhoton_u, nTrigObj_u;
+	Int_t nElectron_s, nMuon_s, nJet_s, nGenJet_s=0, nFsrPhoton_s, nTrigObj_s, PV_npvs_s, PV_npvsGood_s;
+	UInt_t nElectron_u, nMuon_u, nJet_u, nGenJet_u=0, nFsrPhoton_u, nTrigObj_u;
 	UChar_t PV_npvs_u, PV_npvsGood_u;
 
 	if(strcmp(streamer._chain->GetLeaf("nElectron")->GetTypeName(),"Int_t")==0){
@@ -1297,13 +1298,7 @@ void process()
 		}
 	}
 
-//	std::vector<std::unique_ptr<correction::CorrectionSet>> csets;
-//	csets.push_back(std::move(cset_BSC));
-//	csets.push_back(std::move(cset_Regular));
 	Int_t nElectron, nMuon, nJet, nJet_selected, nFsrPhoton, nPhoton, nTrigObj, PV_npvs, PV_npvsGood;
-
-	TFile *fNtuple;
-	TTree *ntuple;
 	std::string sample_ID;
 	if(__isNtuple) sample_ID = sample_id(__inputfilename);
 	std::string trig_dec = "HLT_IsoMu24";
@@ -1318,8 +1313,8 @@ void process()
 	bool mode0, mode1;
 	bool jetidtight_lead, jetidtight_sub, jetidtightLV_lead, jetidtightLV_sub;
 
-	Short_t jetidx0_lead, jetidx0_sub, jetidx1_lead, jetidx1_sub;
-	Float_t Muon_pt_corr[100], Muon_eta_corr[100], Muon_phi_corr[100];
+	Short_t muonidx_lead, muonidx_sub, jetidx0_lead, jetidx0_sub, jetidx1_lead, jetidx1_sub;
+	Float_t Muon_pt_scare[100], Muon_pt_corr[100], Muon_eta_corr[100], Muon_phi_corr[100];
 	Float_t Dimuon_mass=0., Dimuon_pt=0., Dimuon_mass_corr=0., Dimuon_pt_corr=0.;
 	Float_t mupt_lead=0., mupt_sub=0., mueta_lead=0., mueta_sub=0., jetpt_lead=0., jetpt_sub=0., jeteta_lead=0., jeteta_sub=0.;
 
@@ -1351,6 +1346,7 @@ void process()
 		ntuple->Branch("Muon_pt", Muon_pt, "Muon_pt[nMuon]/F");
 		ntuple->Branch("Muon_eta", Muon_eta, "Muon_eta[nMuon]/F");
 		ntuple->Branch("Muon_phi", Muon_phi, "Muon_phi[nMuon]/F");
+		ntuple->Branch("Muon_pt_scare", Muon_pt_scare, "Muon_pt_scare[nMuon]/F");
 		ntuple->Branch("Muon_pt_corr", Muon_pt_corr, "Muon_pt_corr[nMuon]/F");
 		ntuple->Branch("Muon_eta_corr", Muon_eta_corr, "Muon_eta_corr[nMuon]/F");
 		ntuple->Branch("Muon_phi_corr", Muon_phi_corr, "Muon_phi_corr[nMuon]/F");
@@ -1358,6 +1354,8 @@ void process()
 		ntuple->Branch("Muon_ptsub", &mupt_sub, "Muon_ptsub/F");
 		ntuple->Branch("Muon_etalead", &mueta_lead, "Muon_etalead/F");
 		ntuple->Branch("Muon_etasub", &mueta_sub, "Muon_etasub/F");
+		ntuple->Branch("Muon_idxlead", &muonidx_lead);
+		ntuple->Branch("Muon_idxsub", &muonidx_sub);
 		ntuple->Branch("Muon_charge", Muon_charge, "Muon_charge[nMuon]/I");
 		ntuple->Branch("Muon_pfRelIso04_all", Muon_pfRelIso04_all, "Muon_pfRelIso04_all[nMuon]/F");
 		ntuple->Branch("Muon_mediumId", Muon_mediumId, "Muon_mediumId[nMuon]/O");
@@ -1425,21 +1423,17 @@ void process()
 	}
 	float rho = 0.;
 	//	Event loop
-	uint32_t numEntries = streamer._chain->GetEntries();
+	Long64_t numEntries = streamer._chain->GetEntries();
 	if(!std::isfinite(numEntries)){
 		cout<<"Input file entry number too big.."<<endl;
 		throw;
 	}
-	for (uint32_t i=0; i<numEntries && __continueRunning; i++)
+	for (Long64_t i=0; i<numEntries && __continueRunning; i++)
 	{
-		mode0=false;
-		mode1=false;
-		match1=false;
-		match2=false;
+		mode0=false; mode1=false; match1=false; match2=false; passCategorize=false; jetidtight_lead=false; jetidtight_sub=false; jetidtightLV_lead=false; jetidtightLV_sub=false;
 		jetidx0_lead = -1, jetidx0_sub = -1, jetidx1_lead = -1, jetidx1_sub = -1;
-		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf_btag_l=1.; sf_btag_m=1.; sf=1.; pu = 1.; passCategorize=false;
-		jetidtight_lead=false; jetidtight_sub=false; jetidtightLV_lead=false; jetidtightLV_sub=false;
-//		if(i>100000) break;		// Limit number of events for testing purposes
+		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf_btag_l=1.; sf_btag_m=1.; sf=1.; pu=1.;
+//		if(i>nTest) break;		// Limit number of events for testing purposes - Type: Long64_t, Max. value: std::numeric_limits<Long64_t>::max()
 		trigobjs->clear();
 		electrons->clear();
 		muons->clear();
@@ -1501,6 +1495,7 @@ void process()
 			mu._isMedium = Muon_mediumId[i];
 			mu._nStations = Muon_nStations[i];
 			mu._fsrPhotonIdx = Muon_fsrPhotonIdx[i];
+			mu._idx = i;
 			mu._pfRelIso04_all = Muon_pfRelIso04_all[i];
 			mu._bsConstrainedPt = Muon_bsConstrainedPt[i];
 			mu._bsConstrainedChi2 = Muon_bsConstrainedChi2[i];
@@ -1526,11 +1521,12 @@ void process()
 				mu._ptcorr=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
 				if(__isMC) mu._ptcorr=pt_resol(mu._ptcorr, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
 			}
+			mu._ptscare = mu._ptcorr;
 			mu._etacorr = mu._eta;
 			mu._phicorr = mu._phi;
 			mu._masscorr = PDG_MASS_Mu;
 
-			double bestD = 1e9; int best = -1;
+			double bestD = 0.; int best = -1;
 			try{
 				mu4.SetPtEtaPhiM(mu._ptcorr, mu._etacorr, mu._phicorr, PDG_MASS_Mu);
 				for(size_t g=0; g<fsrphotons->size(); ++g){
@@ -1539,7 +1535,7 @@ void process()
 					if(f._pt<=2 || std::abs(f._eta)>=2.4 || f._relIso03>=1.8 || f._dROverEt2>=.012) continue;
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
 					if(mu4.DeltaR(fsr4)>=.5) continue;
-					if(f._dROverEt2<bestD){
+					if(f._dROverEt2<bestD || g==0){
 						bestD = f._dROverEt2;
 						best = g;
 					}
@@ -1555,11 +1551,12 @@ void process()
 				}
 			}
 			catch(...){
-				cout<<"LAST VALUE: "<<mu._fsrPhotonIdx<<endl;
+				cout<<"LAST VALUE:\nFSR Photon idx: "<<mu._fsrPhotonIdx<<endl;
 				throw std::runtime_error("FSR index error.");
 			}
 
 			if(__isNtuple){
+				Muon_pt_scare[i] = mu._ptscare;
 				Muon_pt_corr[i] = mu._ptcorr;
 				Muon_eta_corr[i] = mu._etacorr;
 				Muon_phi_corr[i] = mu._phicorr;
@@ -1662,7 +1659,7 @@ void process()
 					jecNameFast = __isMC ? "Summer22_22Sep2023_V4_MC_L1FastJet_AK4PFPuppi" : "Summer22_22Sep2023_V4_DATA_L1FastJet_AK4PFPuppi";
 					jecNameRel = __isMC ? "Summer22_22Sep2023_V4_MC_L2Relative_AK4PFPuppi" : "Summer22_22Sep2023_V4_DATA_L2Relative_AK4PFPuppi";
 					jecNameAbs = __isMC ? "Summer22_22Sep2023_V4_MC_L3Absolute_AK4PFPuppi" : "Summer22_22Sep2023_V4_DATA_L3Absolute_AK4PFPuppi";
-					jecNameRes = __isMC ? "" : "Summer22_22Sep2023_V4_DATA_L2L3Residual_AK4PFPuppi";
+					jecNameRes = "Summer22_22Sep2023_V4_DATA_L2L3Residual_AK4PFPuppi";
 					jerScaleName = "Summer22_22Sep2023_JRV2_MC_ScaleFactor_AK4PFPuppi";
 					jerResName = "Summer22_22Sep2023_JRV2_MC_PtResolution_AK4PFPuppi";
 					key_jetveto = "Summer22_23Sep2023_RunCD_V1";
@@ -1671,7 +1668,7 @@ void process()
 					jecNameFast = __isMC ? "Summer22EE_22Sep2023_V4_MC_L1FastJet_AK4PFPuppi" : "Summer22EE_22Sep2023_V4_DATA_L1FastJet_AK4PFPuppi";
 					jecNameRel = __isMC ? "Summer22EE_22Sep2023_V4_MC_L2Relative_AK4PFPuppi" : "Summer22EE_22Sep2023_V4_DATA_L2Relative_AK4PFPuppi";
 					jecNameAbs = __isMC ? "Summer22EE_22Sep2023_V4_MC_L3Absolute_AK4PFPuppi" : "Summer22EE_22Sep2023_V4_DATA_L3Absolute_AK4PFPuppi";
-					jecNameRes = __isMC ? "" : "Summer22EE_22Sep2023_V4_DATA_L2L3Residual_AK4PFPuppi";
+					jecNameRes = "Summer22EE_22Sep2023_V4_DATA_L2L3Residual_AK4PFPuppi";
 					jerScaleName = "Summer22EE_22Sep2023_JRV2_MC_ScaleFactor_AK4PFPuppi";
 					jerResName = "Summer22EE_22Sep2023_JRV2_MC_PtResolution_AK4PFPuppi";
 					key_jetveto = "Summer22EE_23Sep2023_RunEFG_V1";
@@ -1682,7 +1679,7 @@ void process()
 					jecNameFast = __isMC ? "Summer23Prompt23_V4_MC_L1FastJet_AK4PFPuppi" : "Summer23Prompt23_V4_DATA_L1FastJet_AK4PFPuppi";
 					jecNameRel = __isMC ? "Summer23Prompt23_V4_MC_L2Relative_AK4PFPuppi" : "Summer23Prompt23_V4_DATA_L2Relative_AK4PFPuppi";
 					jecNameAbs = __isMC ? "Summer23Prompt23_V4_MC_L3Absolute_AK4PFPuppi" : "Summer23Prompt23_V4_DATA_L3Absolute_AK4PFPuppi";
-					jecNameRes = __isMC ? "" : "Summer23Prompt23_V4_DATA_L2L3Residual_AK4PFPuppi";
+					jecNameRes = "Summer23Prompt23_V4_DATA_L2L3Residual_AK4PFPuppi";
 					jerScaleName = "Summer23Prompt23_RunCv1234_JRV2_MC_ScaleFactor_AK4PFPuppi";
 					jerResName = "Summer23Prompt23_RunCv1234_JRV2_MC_PtResolution_AK4PFPuppi";
 					key_jetveto = "Summer23Prompt23_RunC_V1";
@@ -1691,18 +1688,17 @@ void process()
 					jecNameFast = __isMC ? "Summer23BPixPrompt23_V4_MC_L1FastJet_AK4PFPuppi" : "Summer23BPixPrompt23_V4_DATA_L1FastJet_AK4PFPuppi";
 					jecNameRel = __isMC ? "Summer23BPixPrompt23_V4_MC_L2Relative_AK4PFPuppi" : "Summer23BPixPrompt23_V4_DATA_L2Relative_AK4PFPuppi";
 					jecNameAbs = __isMC ? "Summer23BPixPrompt23_V4_MC_L3Absolute_AK4PFPuppi" : "Summer23BPixPrompt23_V4_DATA_L3Absolute_AK4PFPuppi";
-					jecNameRes = __isMC ? "" : "Summer23BPixPrompt23_V4_DATA_L2L3Residual_AK4PFPuppi";
+					jecNameRes = "Summer23BPixPrompt23_V4_DATA_L2L3Residual_AK4PFPuppi";
 					jerScaleName = "Summer23BPixPrompt23_RunD_JRV2_MC_ScaleFactor_AK4PFPuppi";
 					jerResName =   "Summer23BPixPrompt23_RunD_JRV2_MC_PtResolution_AK4PFPuppi";
 					key_jetveto = "Summer23BPixPrompt23_RunD_V1";
 				}
 			}
 			else if(year==2024){
-				// THIS IF DOES NOTHING!!!
 				jecNameFast = __isMC ? "Summer24Prompt24_V5_MC_L1FastJet_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L1FastJet_AK4PFPuppi";
 				jecNameRel = __isMC ? "Summer24Prompt24_V5_MC_L2Relative_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L2Relative_AK4PFPuppi";
 				jecNameAbs = __isMC ? "Summer24Prompt24_V5_MC_L3Absolute_AK4PFPuppi" : "Summer24Prompt24_V5_DATA_L3Absolute_AK4PFPuppi";
-				jecNameRes = __isMC ? "" : "Summer24Prompt24_V5_DATA_L2L3Residual_AK4PFPuppi";
+				jecNameRes = "Summer24Prompt24_V5_DATA_L2L3Residual_AK4PFPuppi";
 				jerScaleName = "Summer24Prompt24_JRV2_MC_ScaleFactor_AK4PFPuppi";
 				jerResName = "Summer24Prompt24_JRV2_MC_PtResolution_AK4PFPuppi";
 				key_jetveto = "Summer24Prompt24_RunBCDEFGHI_V1";
@@ -1710,7 +1706,7 @@ void process()
 
 			double rawscale = (1 - jet._rawFactor);
 			jet._mass *= rawscale;
-			jet._ptcorr *=  rawscale;
+			jet._ptcorr *= rawscale;
 			double jecfast, jecrel, jecabs, jecres, jecfactor;
 			try{
 				jecfast = JEC(jet._area, jet._eta, jet._ptcorr, rho, *cset_jerc, jecNameFast);
@@ -1732,7 +1728,6 @@ void process()
 				<< ", eta=" << jet._eta
 				<< ": " << e.what()
 				<< std::endl;
-
 				throw;
 			}
 			jecfactor = jecfast*jecrel*jecabs*jecres;
@@ -1754,7 +1749,6 @@ void process()
 				double pt_beforejer = jet._ptcorr;
 				if(jet._genJetIdx>=0 && static_cast<std::size_t>(jet._genJetIdx) < genjets->size()){
 					const auto& gen = genjets->at(jet._genJetIdx);
-
 					const double dphi = std::remainder(jet._phi - gen._phi, 2.0*M_PI);
 					const double deta = jet._eta - gen._eta;
 					const double dR = std::hypot(deta, dphi);
@@ -1781,13 +1775,14 @@ void process()
 			const bool passEMFraction = (jet._chEmEF + jet._neEmEF) < 0.9;
 			const bool eligibleForVeto = passJetID && passEMFraction;
 
-			if (eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
-				passJetVeto = false;
-				break;
+			if(eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
+//				passJetVeto = false;					For ROUND0, jets are discarded, not events during jetvetomaps.
+//				break;									For ROUND0, jets are discarded, not events during jetvetomaps.
+				continue;							//	For ROUND0, jets are discarded, not events during jetvetomaps.
 			}
 			jets->push_back(std::move(jet));
 		}
-		if(!passJetVeto) continue;
+//		if(!passJetVeto) continue;						For ROUND0, jets are discarded, not events during jetvetomaps.
 
 		Jet dijet;	// Pull the dijet parameters (mass, pt, etc.) out of categorize ().
 
@@ -1944,32 +1939,32 @@ void process()
 			}
 			if(dve_dlinnyx_spichki) break;
 		}
-		if(!dve_dlinnyx_spichki) continue;
+		if(!dve_dlinnyx_spichki) continue;	// Писатель: Да! Нет, это не клиника!
 
 //		USE THIS FOR fsr photon identification
 //		int idx = 0;
 //		for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it, ++idx){
 
 		const Muon *triggerMuon = nullptr;
+		match1 = passIsoMu24Leg(trigobjs, muons1.at(0), __isMC, event, luminosityBlock);
+		match2 = passIsoMu24Leg(trigobjs, muons2.at(0), __isMC, event, luminosityBlock);
+		if(match1 && match2){
+			triggerMuon = (muons1.at(0)._ptcorr >= muons2.at(0)._ptcorr) ? &muons1.at(0) : &muons2.at(0);
+		}
+		else if(match1){
+			triggerMuon = &muons1.at(0);
+		}
+		else if(match2){
+			triggerMuon = &muons2.at(0);
+		}
+		if(!triggerMuon && !__isNtuple) continue;
 		if(__isMC){
-			match1 = passIsoMu24Leg(trigobjs, muons1.at(0), __isMC, event, luminosityBlock);
-			match2 = passIsoMu24Leg(trigobjs, muons2.at(0), __isMC, event, luminosityBlock);
-			if(match1 && match2){
-				triggerMuon = (muons1.at(0)._ptcorr >= muons2.at(0)._ptcorr) ? &muons1.at(0) : &muons2.at(0);
-			}
-			else if(match1){
-				triggerMuon = &muons1.at(0);
-			}
-			else if(match2){
-				triggerMuon = &muons2.at(0);
-			}
-			if(!triggerMuon) continue;
 			try{
 				sf_muid1 *= muon_ID_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
 				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
 				sf_muid2 *= muon_ID_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
 				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_mutrig *= muon_HLT_SF(triggerMuon->_ptcorr, triggerMuon->_eta, year, "nominal", *cset_muonZ);	// pt >= 26, -2.4 < eta < 2.4
+				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_pt, triggerMuon->_eta, year, "nominal", *cset_muonZ) : 1.;	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}
 			catch(...){
@@ -2042,24 +2037,26 @@ void process()
 		mupt_sub = muons2.at(0)._ptcorr;
 		mueta_lead = muons1.at(0)._etacorr;
 		mueta_sub = muons2.at(0)._etacorr;
+		muonidx_lead = muons1.at(0)._idx;
+		muonidx_sub = muons2.at(0)._idx;
 		if(jets_selected.size()>1){
 			jetpt_lead = jets_selected[0]._ptcorr;
 			jeteta_lead = jets_selected[0]._eta;
 			jetidx0_lead = jets_selected[0]._idx;
-			jetidtight_lead = jets_selected[0]._jetId & (1<<1) != 0;
-			jetidtightLV_lead = jets_selected[0]._jetId & (1<<2) != 0;
+			(jetidtight_lead = jets_selected[0]._jetId & (1<<1)) != 0;
+			(jetidtightLV_lead = jets_selected[0]._jetId & (1<<2)) != 0;
 			jetpt_sub = jets_selected[1]._ptcorr;
 			jeteta_sub = jets_selected[1]._eta;
 			jetidx0_sub = jets_selected[1]._idx;
-			jetidtight_sub = jets_selected[1]._jetId & (1<<1) != 0;
-			jetidtightLV_sub = jets_selected[1]._jetId & (1<<2) != 0;
+			(jetidtight_sub = jets_selected[1]._jetId & (1<<1)) != 0;
+			(jetidtightLV_sub = jets_selected[1]._jetId & (1<<2)) != 0;
 		}
 		else if(jets_selected.size()>0){
 			jetpt_lead = jets_selected[0]._ptcorr;
 			jeteta_lead = jets_selected[0]._eta;
 			jetidx0_lead = jets_selected[0]._idx;
-			jetidtight_lead = jets_selected[0]._jetId & (1<<1) != 0;
-			jetidtightLV_lead = jets_selected[0]._jetId & (1<<2) != 0;
+			(jetidtight_lead = jets_selected[0]._jetId & (1<<1)) != 0;
+			(jetidtightLV_lead = jets_selected[0]._jetId & (1<<2)) != 0;
 			jetpt_sub = -999.;
 			jeteta_sub = -999.;
 			jetidx0_sub = -1;
@@ -2100,18 +2097,22 @@ void process()
 
 		if(__isNtuple && passCategorize) ntuple->Fill();
 	} // Event loop ends here.
+
 	if (__isNtuple){
+		// Closing the Ntuple file
 		fNtuple->cd();
 		ntuple->Write();
 		fNtuple->Close();
 	}
 
-//	MC Scaling
-	for(auto set : {setNoCats, setnFsrZero, setnFsrNonzero, set01Jets, set2Jets, setAllJets}) set.scale(Norm);
+	if(!__isNtuple){
+		// MC Scaling
+		for(auto set : {setNoCats, setnFsrZero, setnFsrNonzero, set01Jets, set2Jets, setAllJets}) set.scale(Norm);
 
-// Closing the output file
-	outroot->Write();
-	outroot->Close();
+		// Closing the output file
+		outroot->Write();
+		outroot->Close();
+	}
 
 	return;
 }	// process() ends here.
@@ -2139,7 +2140,6 @@ void printCuts()
 		<< "_leadJetPt		= " << _leadJetPt << "	" << std::endl
 		<< "_subleadJetPt		= " << _subleadJetPt << "	" << std::endl
 		<< "_metPt			= " << _metPt << "	" << std::endl
-		<< "_dijetMass_VBFTight	= " << _dijetMass_VBFTight << "	" << std::endl
 		<< "_dijetdEta_VBFTight	= " << _dijetdEta_VBFTight << "	" << std::endl
 		<< "_dijetMass_ggFTight	= " << _dijetMass_ggFTight << "	" << std::endl
 		<< "_dimuonPt_ggFTight	= " << _dimuonPt_ggFTight << "	" << std::endl
@@ -2189,7 +2189,6 @@ int main(int argc, char** argv)
 		("leadJetPt", po::value<double>(&_leadJetPt)->default_value(_leadJetPt), "Lead Jet Pt Cut")
 		("subleadJetPt", po::value<double>(&_subleadJetPt)->default_value(_subleadJetPt), "SubLeading Jet Pt Cut")
 		("metPt", po::value<double>(&_metPt)->default_value(_metPt), "MET Pt Cut")
-		("dijetMass_VBFTight", po::value<double>(&_dijetMass_VBFTight)->default_value(_dijetMass_VBFTight), "DiJet Mass VBFTight-Category Cut")
 		("dijetdEta_VBFTight", po::value<double>(&_dijetdEta_VBFTight)->default_value(_dijetdEta_VBFTight), "DiJet deta VBFTight-Category Cut")
 		("dijetMass_ggFTight", po::value<double>(&_dijetMass_ggFTight)->default_value(_dijetMass_ggFTight), "DiJet Mass ggFTight-Category Cut")
 		("dimuonPt_ggFTight", po::value<double>(&_dimuonPt_ggFTight)->default_value(_dimuonPt_ggFTight), "DiMuon Pt ggFTight-Category Cut")
@@ -2230,7 +2229,6 @@ int main(int argc, char** argv)
 	_leadJetPt = vm["leadJetPt"].as<double>();
 	_subleadJetPt = vm["subleadJetPt"].as<double>();
 	_metPt = vm["metPt"].as<double>();
-	_dijetMass_VBFTight = vm["dijetMass_VBFTight"].as<double>();
 	_dijetdEta_VBFTight = vm["dijetdEta_VBFTight"].as<double>();
 	_dijetMass_ggFTight = vm["dijetMass_ggFTight"].as<double>();
 	_dimuonPt_ggFTight = vm["dimuonPt_ggFTight"].as<double>();
