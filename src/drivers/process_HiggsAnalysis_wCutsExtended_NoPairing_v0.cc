@@ -1971,7 +1971,12 @@ void process()
 				cout<<"LAST VALUES:"<<endl;
 				cout<<"Muon1 pt: "<<muons1.at(0)._pt<<", Muon1 eta: "<<muons1.at(0)._eta<<endl;
 				cout<<"Muon2 pt: "<<muons2.at(0)._pt<<", Muon2 eta: "<<muons2.at(0)._eta<<endl;
-				cout<<"TMuon pt: "<<triggerMuon->_pt<<", TMuon eta: "<<triggerMuon->_eta<<endl;
+				if(triggerMuon){
+					cout<<"TMuon pt: "<<triggerMuon->_pt<<", TMuon eta: "<<triggerMuon->_eta<<endl;
+				}
+				else{
+					cout<<"No matched trigger muon."<<endl;
+				}
 				throw std::runtime_error("Muon Z error.");
 			}
 		}
