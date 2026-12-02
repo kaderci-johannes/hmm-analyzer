@@ -42,6 +42,7 @@ namespace analysis
 					_chMult = 0;
 					_neMult = 0;
 					_idx = 0;
+					_passVetoMap = true;
 
 					_chf = 0;
 					_nhf = 0;
@@ -107,6 +108,7 @@ namespace analysis
 				int _chMult;
 				int _neMult;
 				Short_t _idx;
+				bool _passVetoMap;
 
 				float _chf;
 				float _nhf;
