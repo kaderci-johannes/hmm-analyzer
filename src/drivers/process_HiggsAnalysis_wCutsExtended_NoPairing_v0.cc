@@ -190,15 +190,15 @@ bool passMuon(Muon const& m, MuonType id=kLead)
 {
 	float pt = m._pt;
 	float ptcorr = m._ptcorr;
-	float eta = std::abs(m._eta);
+	float eta = m._eta;
 	float dxy = std::abs(m._dxy);
 	float dz = std::abs(m._dz);
 
 	if (id==kLead)
 	{
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				pt > 20. && ptcorr > _leadmuonPt && eta < _leadmuonEta &&
-				m._isMedium && m._pfRelIso04_all < _leadmuonIso
+				pt > 20. && ptcorr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta
+				&& m._isMedium && m._pfRelIso04_all < _leadmuonIso
 				/*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
 			return true;
 		}
@@ -206,7 +206,7 @@ bool passMuon(Muon const& m, MuonType id=kLead)
 	else
 	{
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				pt > 20. && ptcorr > _subleadmuonPt && eta < _subleadmuonEta &&
+				pt > 20. && ptcorr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
 				m._isMedium && m._pfRelIso04_all < _subleadmuonIso
 				/*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
 			return true;
@@ -287,7 +287,7 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 	if(mu._pfRelIso04_all >= 0.25)
 		return false;
 
-	if(std::abs(mu._eta) >= _muonMatchedEta)
+	if(-_muonMatchedEta > mu._eta || mu._eta >= _muonMatchedEta)
 		return false;
 
 	return passMuonHLT(trigobjs, mu, isMC, evt, lumi);
@@ -315,7 +315,7 @@ bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons -
 	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		if(m._pt>20 && std::abs(m._eta)<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
+		if(m._pt>20 && -2.4<=m._eta && m._eta<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
 }
@@ -355,7 +355,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	TLorentzVector p4dimuon = p4m1 + p4m2;
 	TLorentzVector p4dimuon_corr = p4m1_corr + p4m2_corr;
 
-	if(p4dimuon.M()<50. || p4dimuon.M()>200.) return;
+	if(p4dimuon.M()<=50. || p4dimuon.M()>=200.) return;
 	if(!isMC && isNtuple && p4dimuon.M()>=115. && p4dimuon.M()<=135.) return;
 	dimuon._mass = p4dimuon.M();
 	dimuon._masscorr = p4dimuon_corr.M();
@@ -1776,6 +1776,7 @@ void process()
 			const bool eligibleForVeto = passJetID && passEMFraction;
 
 			if(eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
+				jet._passVetoMap = false;
 //				passJetVeto = false;					For ROUND0, jets are discarded, not events during jetvetomaps.
 //				break;									For ROUND0, jets are discarded, not events during jetvetomaps.
 				continue;							//	For ROUND0, jets are discarded, not events during jetvetomaps.
@@ -1879,16 +1880,18 @@ void process()
 			if (!goldenPass) continue;
 		}
 
-		if(!HLT_IsoMu24) continue;
+		if(!__isNtuple){
+			if(!HLT_IsoMu24) continue;
 
-		if(!flg._goodVertices) continue;
-		if(!flg._globalSuperTightHalo2016Filter) continue;
-		if(!flg._EcalDeadCellTriggerPrimitiveFilter) continue;
-		if(!flg._BadPFMuonFilter) continue;
-		if(!flg._BadPFMuonDzFilter) continue;
-		if(!flg._hfNoisyHitsFilter) continue;
-//		if(!flg._eeBadScFilter) continue;						ROUND0
-//		if(year>2023 && !flg._ecalBadCalibFilter) continue;		ROUND0
+			if(!flg._goodVertices) continue;
+			if(!flg._globalSuperTightHalo2016Filter) continue;
+			if(!flg._EcalDeadCellTriggerPrimitiveFilter) continue;
+			if(!flg._BadPFMuonFilter) continue;
+			if(!flg._BadPFMuonDzFilter) continue;
+			if(!flg._hfNoisyHitsFilter) continue;
+			if(!flg._eeBadScFilter) continue;
+			if(year>2023 && !flg._ecalBadCalibFilter) continue;
+		}
 
 		int nFlag = 0;
 		if(year<2024){
@@ -1911,7 +1914,7 @@ void process()
 //		setNoVertexCuts.hFsrPhotonphi->Fill(phi);
 //		setNoVertexCuts.hFsrPhotonpteta->Fill(eta, pt);
 
-		if(!passVertex(vertices)) continue;
+		if(!passVertex(vertices) && !__isNtuple) continue;
 
 //		setNoMuonCuts.hFsrPhotonpt->Fill(pt);
 //		setNoMuonCuts.hFsrPhotoneta->Fill(eta);
@@ -1984,40 +1987,19 @@ void process()
 		std::vector<TLorentzVector> p4jets;
 		std::vector<Jet> jets_selected;
 		nJet_selected = 0;
-		for (Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it)
-		{
-			if(year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0){
-				if (it->_ptcorr>50 && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0)
-				{
-					if (jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 &&
-						jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4)
-					{
-						jets_selected.push_back(*it);
-						nJet_selected++;
-						// Print out the jet's properties
-						/* std::cout << "Jet passing selection: " << std::endl;
-						*				 s *td::cout << "  pT:  " << it->_pt << " GeV" << std::endl;
-						*				 std::cout << "  eta: " << it->_eta << std::endl;
-						*				 std::cout << "  phi: " << it->_phi << std::endl;
-						*				 std::cout << "  mass: " << it->_mass << " GeV" << std::endl;*/
-					}
+		for(Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it){
+			double baseline_jetpt = (year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0) ? 50. : _subleadJetPt;
+			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0){
+				if(__isNtuple){
+					jets_selected.push_back(*it);
+					nJet_selected++;
+					continue;
 				}
-			}
-			else{
-				if (it->_ptcorr>30 && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0)
-				{
-					if (jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 &&
-						jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4)
-					{
-						jets_selected.push_back(*it);
-						nJet_selected++;
-						// Print out the jet's properties
-						/* std::cout << "Jet passing selection: " << std::endl;
-						 *				 s *td::cout << "  pT:  " << it->_pt << " GeV" << std::endl;
-						 *				 std::cout << "  eta: " << it->_eta << std::endl;
-						 *				 std::cout << "  phi: " << it->_phi << std::endl;
-						 *				 std::cout << "  mass: " << it->_mass << " GeV" << std::endl;*/
-					}
+				if(jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 && jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4){
+					jets_selected.push_back(*it);
+					nJet_selected++;
+					// Print out the jet's properties
+					// cout<<"Jet passing selection: "<<endl<<"  pT:  "<<it->_pt<<" GeV"<<endl<<"  eta: "<<it->_eta<<endl<<"  eta: "<<it->_eta<<endl<<"  phi: "<<it->_phi<<endl<<"  mass: "<<it->_mass<<" GeV"<<endl;
 				}
 			}
 		}
@@ -2048,13 +2030,13 @@ void process()
 			jetpt_lead = jets_selected[0]._ptcorr;
 			jeteta_lead = jets_selected[0]._eta;
 			jetidx0_lead = jets_selected[0]._idx;
-			(jetidtight_lead = jets_selected[0]._jetId & (1<<1)) != 0;
-			(jetidtightLV_lead = jets_selected[0]._jetId & (1<<2)) != 0;
+			jetidtight_lead = ((jets_selected[0]._jetId & (1<<1)) != 0);
+			jetidtightLV_lead = ((jets_selected[0]._jetId & (1<<2)) != 0);
 			jetpt_sub = jets_selected[1]._ptcorr;
 			jeteta_sub = jets_selected[1]._eta;
 			jetidx0_sub = jets_selected[1]._idx;
-			(jetidtight_sub = jets_selected[1]._jetId & (1<<1)) != 0;
-			(jetidtightLV_sub = jets_selected[1]._jetId & (1<<2)) != 0;
+			jetidtight_sub = ((jets_selected[1]._jetId & (1<<1)) != 0);
+			jetidtightLV_sub = ((jets_selected[1]._jetId & (1<<2)) != 0);
 		}
 		else if(jets_selected.size()>0){
 			jetpt_lead = jets_selected[0]._ptcorr;
