@@ -648,21 +648,21 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	for(auto jet : jets_selected){
 		if(std::abs(jet._eta)<2.5){
 			if(jet._btag>btag_m){			// Medium b-tag cut
-				if(true /*__isNtuple*/){	// Disabled during ROUND0, re-enabled during ROUND1.
+//				if(__isNtuple){	// Disabled during ROUND0, re-enabled during ROUND1.
 					bveto=true;
-				}
-				else{
+//				}
+//				else{
 					return;
-				}
+//				}
 			}
 			if(jet._btag>btag_l) nb_loose++;	// Loose b-tag cut
 			if(nb_loose>1){
-				if(__isNtuple){
+//				if(__isNtuple){
 					bveto=true;
-				}
-				else{
+//				}
+//				else{
 					return;
-				}
+//				}
 			}
 		}
 	}
@@ -1358,6 +1358,12 @@ void process()
 		ntuple->Branch("mode1", &mode1);
 		ntuple->Branch("e_veto", &electronveto);
 		ntuple->Branch("b_veto", &bveto);
+		ntuple->Branch("signal", &signal);
+		ntuple->Branch("HSideband", &HSideband);
+		ntuple->Branch("signalExt", &signalExt);
+		ntuple->Branch("ZSideband", &ZSideband);
+		ntuple->Branch("ZSidebandRest", &ZSidebandRest);
+		ntuple->Branch("massInc", &massInc);
 
 		ntuple->Branch("nMuon", &nMuon, "nMuon/I");
 		ntuple->Branch("Muon_pt", Muon_pt, "Muon_pt[nMuon]/F");
