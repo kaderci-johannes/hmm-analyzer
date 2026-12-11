@@ -19,6 +19,7 @@ namespace analysis
 					_event = 0;
 					_bx = 0;
 					_orbit = 0;
+					_massRegion = 0;
 				}
 				virtual ~Event() {}
 
@@ -27,6 +28,7 @@ namespace analysis
 				ULong64_t _event;
 				UInt_t _bx;
 				UInt_t _orbit;
+				UChar_t _massRegion;
 
 		};
 

@@ -26,6 +26,10 @@ namespace analysis
 					_nL = 0;
 
 					_ptscare = 0;
+					_ptfsr = 0;
+					_etafsr = 0;
+					_phifsr = 0;
+					_massfsr = 0;
 					_normChi2 = 0;
 					_dz = 0;
 					_dxy = 0;
@@ -90,6 +94,10 @@ namespace analysis
 				u_char _nL;
 
 				float _ptscare;
+				float _ptfsr;
+				float _etafsr;
+				float _phifsr;
+				float _massfsr;
 				float _normChi2;
 				float _dz;
 				float _dxy;

@@ -90,8 +90,10 @@ double _leadmuonPt = 26.;
 double _subleadmuonPt = 20.;
 double _leadmuonEta = 2.4;
 double _subleadmuonEta = 2.4;
-double _leadmuonIso = 0.25;
-double _subleadmuonIso = 0.25;
+double _leadmuonIsoLoose = 0.25;
+double _subleadmuonIsoLoose = 0.25;
+double _leadmuonIsoTight = 0.15;
+double _subleadmuonIsoTight = 0.15;
 double _muondxy = 0.5;
 double _muondz = 1.0;
 double _muon_dR = 0.1;
@@ -190,26 +192,28 @@ bool passVertex(Vertices* v)
 bool passMuon(Muon const& m, MuonType id=kLead)
 {
 	float pt = m._pt;
-	float ptcorr = m._ptcorr;
-	float eta = m._eta;
+	float ptfsr = m._ptfsr;
+	float eta = m._etafsr;
 	float dxy = std::abs(m._dxy);
 	float dz = std::abs(m._dz);
 
 	if (id==kLead)
 	{
+		bool id = ptfsr < 30. ? m._isTight : m._isMedium;
+		bool iso = ptfsr < 30. ? (m._pfRelIso04_all < _leadmuonIsoTight) : (m._pfRelIso04_all < _leadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				pt > 20. && ptcorr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta
-				&& m._isMedium && m._pfRelIso04_all < _leadmuonIso
-				/*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
+				ptfsr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta &&
+				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
 			return true;
 		}
 	}
 	else
 	{
+		bool id = ptfsr < 30. ? m._isTight : m._isMedium;
+		bool iso = ptfsr < 30. ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				pt > 20. && ptcorr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
-				m._isMedium && m._pfRelIso04_all < _subleadmuonIso
-				/*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
+				ptfsr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
+				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
 			return true;
 		}
 	}
@@ -266,12 +270,12 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 	if(trigobjs->size() == 0) return false;
 
 //	double corrected_pt = corrBSPt(m, csets, isMC, evt, lumi);
-//	double corrected_pt = m._ptcorr;
-	if(m._pt < _muonMatchedPt) return false;
+//	double corrected_pt = m._ptfsr;
+	if(m._pt <= _muonMatchedPt) return false;
 
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
-//		if((it->_filterBits & (1 << 3)) == 0 ) continue;		// COMMENTED OUT FOR ROUND0 SYNC
+		if((it->_filterBits & (1 << 3)) == 0 ) continue;		// COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
 		float deta = m._eta - it->_eta;
 		float dphi = std::fabs(m._phi - it->_phi);
 		if (dphi > M_PI) dphi = 2.0f * M_PI - dphi;
@@ -296,8 +300,8 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 
 bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vector<std::unique_ptr<correction::CorrectionSet>>& csets, */bool isMC, uint32_t evt, uint32_t lumi)
 {
-	float pt1_corr = m1._ptcorr; //corrBSPt(m1, csets, isMC, evt, lumi);
-	float pt2_corr = m2._ptcorr; //corrBSPt(m2, csets, isMC, evt, lumi);
+	float pt1_corr = m1._ptfsr; //corrBSPt(m1, csets, isMC, evt, lumi);
+	float pt2_corr = m2._ptfsr; //corrBSPt(m2, csets, isMC, evt, lumi);
 	bool is_m1Lead = pt1_corr>=pt2_corr;
 	Muon const& leadmuon = is_m1Lead ? m1 : m2;
 	Muon const& subleadmuon = is_m1Lead ? m2 : m1;
@@ -307,9 +311,9 @@ bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vecto
 	bool OS = m1._charge*m2._charge == -1;	// Opposite signed muons
 	bool passLead = passMuon(leadmuon, kLead);
 	bool passSublead = passMuon(subleadmuon, kSubLead);
-//	bool passHLT = passIsoMu24Leg(trigobjs, m1, isMC, evt, lumi) || passIsoMu24Leg(trigobjs, m2, isMC, evt, lumi);
+	bool passHLT = passIsoMu24Leg(trigobjs, m1, isMC, evt, lumi) || passIsoMu24Leg(trigobjs, m2, isMC, evt, lumi);	// Disabled during ROUND0, re-enabled during ROUND1.
 
-	return OS && passLead && passSublead/* && passHLT*/;
+	return OS && passLead && passSublead && passHLT;
 }
 
 bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons - NOT VH
@@ -332,18 +336,18 @@ float jetMuondR(float jeta,float jphi, float meta, float mphi)
 	return std::hypot(jeta-meta, std::remainder(jphi-mphi, 2*M_PI));
 }
 
-void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event const& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, double& btag_sf_l, double& btag_sf_m, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, Short_t& jetidx1_lead, Short_t& jetidx1_sub, bool& bveto, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
+void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLorentzVector> p4jets, int nJet_selected, Jet& dijet, Muon const& mu1, Muon const& mu2, Muon& dimuon, FsrPhotons* fsrphotons, Vertex const& vertex, MET const& met, Event& event,	TFile* effroot, bool isgenjet, const correction::CorrectionSet& cset_btag, pair<int,int> Y_ERA, double& btag_sf_l, double& btag_sf_m, bool& cat_isGGH, bool& cat_isVBF, bool& mode0, bool& mode1, Short_t& jetidx1_lead, Short_t& jetidx1_sub, bool& bveto, bool& passCategorize, bool isMC=false, bool isNtuple=false, float scale=1., int im=-1, int ievent=0, float genweight=1.)
 {
 	// Muons
-	TLorentzVector p4m1, p4m2, p4m1_corr, p4m2_corr;
+	TLorentzVector p4m1, p4m2, p4m1_fsr, p4m2_fsr;
 	float weight = scale * genweight;
 	int year = Y_ERA.first;
 	int period = Y_ERA.second;
 
-	p4m1.SetPtEtaPhiM(mu1._pt, mu1._eta, mu1._phi, PDG_MASS_Mu);
-	p4m2.SetPtEtaPhiM(mu2._pt, mu2._eta, mu2._phi, PDG_MASS_Mu);
-	p4m1_corr.SetPtEtaPhiM(mu1._ptcorr, mu1._etacorr, mu1._phicorr, mu1._masscorr);
-	p4m2_corr.SetPtEtaPhiM(mu2._ptcorr, mu2._etacorr, mu2._phicorr, mu2._masscorr);
+	p4m1.SetPtEtaPhiM(mu1._pt, mu1._eta, mu1._phi, mu1._mass);
+	p4m2.SetPtEtaPhiM(mu2._pt, mu2._eta, mu2._phi, mu2._mass);
+	p4m1_fsr.SetPtEtaPhiM(mu1._ptfsr, mu1._etafsr, mu1._phifsr, mu1._massfsr);
+	p4m2_fsr.SetPtEtaPhiM(mu2._ptfsr, mu2._etafsr, mu2._phifsr, mu2._massfsr);
 
 //	FsrPhoton fsr1;
 //	FsrPhoton fsr2;
@@ -354,36 +358,54 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 //	if(idx2 > -1) fsr2 = fsrphotons->at(idx2);
 
 	TLorentzVector p4dimuon = p4m1 + p4m2;
-	TLorentzVector p4dimuon_corr = p4m1_corr + p4m2_corr;
+	TLorentzVector p4dimuon_fsr = p4m1_fsr + p4m2_fsr;
 
-	if(p4dimuon.M()<=50. || p4dimuon.M()>=200.) return;
-	if(!isMC && isNtuple && p4dimuon.M()>=115. && p4dimuon.M()<=135.) return;
-	dimuon._mass = p4dimuon.M();
-	dimuon._masscorr = p4dimuon_corr.M();
+//	if(p4dimuon.M()<=50. || p4dimuon.M()>=200.) return;		// Was a part of ROUND0.
+
+	float M = p4dimuon_fsr.M();
+	if(M > 115. && M < 135.) event._massRegion |= (1<<0);		// Signal region
+	if((M > 110. && M < 115.) || (M > 135. && M < 150.)) event._massRegion |= (1<<1);	// Higgs sideband
+	if(M > 110. && M < 150.) event._massRegion |= (1<<2);		// Signal extended
+	if(M > 70. && M < 110.) event._massRegion |= (1<<3);		// Z sideband
+	if(M > 76. && M < 106.) event._massRegion |= (1<<4);		// Restricted Z sideband
+	if(M > 60. && M < 160.) event._massRegion |= (1<<5);		// Mass inclusive
+
 	dimuon._pt = p4dimuon.Pt();
-	dimuon._ptcorr = p4dimuon_corr.Pt();
+	dimuon._eta = p4dimuon.Eta();
+	dimuon._phi = p4dimuon.Phi();
+	dimuon._ptfsr = p4dimuon_fsr.Pt();
+	dimuon._etafsr = p4dimuon_fsr.Eta();
+	dimuon._phifsr = p4dimuon_fsr.Phi();
+	if(!isMC && isNtuple && p4dimuon_fsr.M()>=115. && p4dimuon_fsr.M()<=135.){
+		dimuon._mass = -99.;
+		dimuon._massfsr = -99.;
+	}
+	else{
+		dimuon._mass = p4dimuon.M();
+		dimuon._massfsr = p4dimuon_fsr.M();
+	}
 
 	double p4m1_pt = p4m1.Pt();
 	double p4m2_pt = p4m2.Pt();
-	double p4m1_pt_corr = p4m1_corr.Pt();
-	double p4m2_pt_corr = p4m2_corr.Pt();
+	double p4m1_ptfsr = p4m1_fsr.Pt();
+	double p4m2_ptfsr = p4m2_fsr.Pt();
 	double p4m1_eta = p4m1.Eta();
 	double p4m2_eta = p4m2.Eta();
-	double p4m1_corr_eta = p4m1_corr.Eta();
-	double p4m2_corr_eta = p4m2_corr.Eta();
+	double p4m1_etafsr = p4m1_fsr.Eta();
+	double p4m2_etafsr = p4m2_fsr.Eta();
 	double p4m1_phi = p4m1.Phi();
 	double p4m2_phi = p4m2.Phi();
-	double p4fsr1_corr_phi = p4m1_corr.Phi();
-	double p4fsr2_corr_phi = p4m2_corr.Phi();
+	double p4fsr1_phifsr = p4m1_fsr.Phi();
+	double p4fsr2_phifsr = p4m2_fsr.Phi();
 
 	double mass_dimuon = p4dimuon.M();
-	double mass_dimuon_fsr = p4dimuon_corr.M();
+	double mass_dimuon_fsr = p4dimuon_fsr.M();
 	double y_dimuon = p4dimuon.Rapidity();
-	double y_dimuon_fsr = p4dimuon_corr.Rapidity();
+	double y_dimuon_fsr = p4dimuon_fsr.Rapidity();
 	double p4m1_div_m_mumu = p4m1_pt/mass_dimuon;
 	double p4m2_div_m_mumu = p4m2_pt/mass_dimuon;
-	double p4m1_div_m_mumu_corr = p4m1_pt_corr/dimuon._masscorr;
-	double p4m2_div_m_mumu_corr = p4m2_pt_corr/dimuon._masscorr;
+	double p4m1_div_m_mumufsr = p4m1_ptfsr/dimuon._massfsr;
+	double p4m2_div_m_mumufsr = p4m2_ptfsr/dimuon._massfsr;
 
 	// Alexi's request - comparison between uncorrected and corrected
 	double p4m1raw_pt = p4m1.Pt();
@@ -402,15 +424,6 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	double p4jet_eta_s = 0;
 	double p4jet_phi_s = 0;
 	double zepp = -1;
-
-	dimuon._pt = p4dimuon.Pt();
-	dimuon._eta = p4dimuon.Eta();
-	dimuon._phi = p4dimuon.Phi();
-	dimuon._mass = p4dimuon.M();
-	dimuon._ptcorr = p4dimuon_corr.Pt();
-	dimuon._etacorr = p4dimuon_corr.Eta();
-	dimuon._phicorr = p4dimuon_corr.Phi();
-	dimuon._masscorr = p4dimuon_corr.M();
 
 	if(nJet_selected>0){
 		double yj1 = p4jets[0].Rapidity();
@@ -719,11 +732,11 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 		cat_isGGH=true;
 		if(!__isNtuple){
 			for(auto hSet : {set01Jets, setAllJets}){
-				hSet.hDiMuonpt->Fill(p4dimuon_corr.Pt(), weight);
+				hSet.hDiMuonpt->Fill(p4dimuon_fsr.Pt(), weight);
 				hSet.hDiMuonMass->Fill(mass_dimuon_fsr, weight);
 				hSet.hDiMuonMass_full->Fill(mass_dimuon_fsr, weight);
 				hSet.hDiMuonMass_Higgs->Fill(mass_dimuon_fsr, weight);
-				hSet.hDiMuoneta->Fill(p4dimuon_corr.Eta(), weight);
+				hSet.hDiMuoneta->Fill(p4dimuon_fsr.Eta(), weight);
 				hSet.hDiMuondphi->Fill(dphi, weight);
 				hSet.hMuonpt_l->Fill(p4m1_pt, weight);
 				hSet.hMuonpt_s->Fill(p4m2_pt, weight);
@@ -770,14 +783,14 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 					hSet.hDiJeteta->Fill(dijeteta, weight);
 					hSet.hDiJetdeta->Fill(detajj, weight);
 					hSet.hDiJetPt->Fill(dijetpt, weight);
-					hSet.hDiMuonpt->Fill(p4dimuon_corr.Pt(), weight);
+					hSet.hDiMuonpt->Fill(p4dimuon_fsr.Pt(), weight);
 					hSet.hDiMuonMass->Fill(mass_dimuon_fsr, weight);
 					hSet.hDiMuonMass_full->Fill(mass_dimuon_fsr, weight);
 					//Alexi's request
 					hSet.hDiMuonMass_full_raw->Fill(mass_dimuon_raw, weight);
 					////
 					hSet.hDiMuonMass_Higgs->Fill(mass_dimuon_fsr, weight);
-					hSet.hDiMuoneta->Fill(p4dimuon_corr.Eta(), weight);
+					hSet.hDiMuoneta->Fill(p4dimuon_fsr.Eta(), weight);
 					hSet.hDiMuondphi->Fill(dphi, weight);
 					hSet.hMuonpt_l->Fill(p4m1_pt, weight);
 					hSet.hMuonpt_s->Fill(p4m2_pt, weight);
@@ -1128,6 +1141,7 @@ void process()
 	SET_BRANCH_FLOAT_ARRAY(Muon_bsConstrainedChi2);
 	SET_BRANCH_FLOAT_ARRAY(Muon_eta);
 	SET_BRANCH_FLOAT_ARRAY(Muon_phi);
+	SET_BRANCH_FLOAT_ARRAY(Muon_mass);
 	SET_BRANCH_FLOAT_ARRAY(Muon_dz);
 	SET_BRANCH_FLOAT_ARRAY(Muon_dxy);
 	SET_BRANCH_INT_ARRAY(Muon_charge);
@@ -1137,6 +1151,7 @@ void process()
 	SET_BRANCH_BOOL_ARRAY(Muon_isTracker);
 	SET_BRANCH_BOOL_ARRAY(Muon_isStandalone);
 	SET_BRANCH_BOOL_ARRAY(Muon_mediumId);
+	SET_BRANCH_BOOL_ARRAY(Muon_tightId);
 	SET_BRANCH_SHORT_ARRAY(Muon_fsrPhotonIdx);
 	SET_BRANCH_FLOAT_ARRAY(Muon_pfRelIso04_all);
 	SET_BRANCH_BOOL(HLT_IsoMu24);
@@ -1153,7 +1168,6 @@ void process()
 //	}
 
 	//	SET_BRANCH_UCHAR_ARRAY(Muon_miniIsoId);
-	//	SET_BRANCH_BOOL_ARRAY(Muon_tightId);
 
 //	MET_* branches
 //	Float_t MET_pt=0.f;
@@ -1313,10 +1327,11 @@ void process()
 	bool passCategorize;
 	bool mode0, mode1;
 	bool jetidtight_lead, jetidtight_sub, jetidtightLV_lead, jetidtightLV_sub;
+	bool signal, HSideband, signalExt, ZSideband, ZSidebandRest, massInc;
 
 	Short_t muonidx_lead, muonidx_sub, jetidx0_lead, jetidx0_sub, jetidx1_lead, jetidx1_sub;
-	Float_t Muon_pt_scare[100], Muon_pt_corr[100], Muon_eta_corr[100], Muon_phi_corr[100];
-	Float_t Dimuon_mass=0., Dimuon_pt=0., Dimuon_mass_corr=0., Dimuon_pt_corr=0.;
+	Float_t Muon_pt_scare[100], Muon_pt_fsr[100], Muon_eta_fsr[100], Muon_phi_fsr[100], Muon_mass_fsr[100];
+	Float_t Dimuon_mass=0., Dimuon_pt=0., Dimuon_massfsr=0., Dimuon_ptfsr=0.;
 	Float_t mupt_lead=0., mupt_sub=0., mueta_lead=0., mueta_sub=0., jetpt_lead=0., jetpt_sub=0., jeteta_lead=0., jeteta_sub=0.;
 
 	Float_t Jet_pt_corr[100], Jet_eta_corr[100], Jet_phi_corr[100];
@@ -1347,10 +1362,12 @@ void process()
 		ntuple->Branch("Muon_pt", Muon_pt, "Muon_pt[nMuon]/F");
 		ntuple->Branch("Muon_eta", Muon_eta, "Muon_eta[nMuon]/F");
 		ntuple->Branch("Muon_phi", Muon_phi, "Muon_phi[nMuon]/F");
+		ntuple->Branch("Muon_mass", Muon_mass, "Muon_mass[nMuon]/F");
 		ntuple->Branch("Muon_pt_scare", Muon_pt_scare, "Muon_pt_scare[nMuon]/F");
-		ntuple->Branch("Muon_pt_corr", Muon_pt_corr, "Muon_pt_corr[nMuon]/F");
-		ntuple->Branch("Muon_eta_corr", Muon_eta_corr, "Muon_eta_corr[nMuon]/F");
-		ntuple->Branch("Muon_phi_corr", Muon_phi_corr, "Muon_phi_corr[nMuon]/F");
+		ntuple->Branch("Muon_pt_fsr", Muon_pt_fsr, "Muon_pt_fsr[nMuon]/F");
+		ntuple->Branch("Muon_eta_fsr", Muon_eta_fsr, "Muon_eta_fsr[nMuon]/F");
+		ntuple->Branch("Muon_phi_fsr", Muon_phi_fsr, "Muon_phi_fsr[nMuon]/F");
+		ntuple->Branch("Muon_mass_fsr", Muon_mass_fsr, "Muon_mass_fsr[nMuon]/F");
 		ntuple->Branch("Muon_ptlead", &mupt_lead, "Muon_ptlead/F");
 		ntuple->Branch("Muon_ptsub", &mupt_sub, "Muon_ptsub/F");
 		ntuple->Branch("Muon_etalead", &mueta_lead, "Muon_etalead/F");
@@ -1360,14 +1377,15 @@ void process()
 		ntuple->Branch("Muon_charge", Muon_charge, "Muon_charge[nMuon]/I");
 		ntuple->Branch("Muon_pfRelIso04_all", Muon_pfRelIso04_all, "Muon_pfRelIso04_all[nMuon]/F");
 		ntuple->Branch("Muon_mediumId", Muon_mediumId, "Muon_mediumId[nMuon]/O");
+		ntuple->Branch("Muon_tightId", Muon_tightId, "Muon_tightId[nMuon]/O");
 		ntuple->Branch("HLT_IsoMu24", &HLT_IsoMu24, "HLT_IsoMu24/O");
 		ntuple->Branch("TriggerMatch1", &match1, "TriggerMatch1/O");
 		ntuple->Branch("TriggerMatch2", &match2, "TriggerMatch2/O");
 
 		ntuple->Branch("Dimuon_mass", &Dimuon_mass, "Dimuon_mass/F");
 		ntuple->Branch("Dimuon_pt", &Dimuon_pt, "Dimuon_pt/F");
-		ntuple->Branch("Dimuon_mass_corr", &Dimuon_mass_corr, "Dimuon_mass_corr/F");
-		ntuple->Branch("Dimuon_pt_corr", &Dimuon_pt_corr, "Dimuon_pt_corr/F");
+		ntuple->Branch("Dimuon_massfsr", &Dimuon_massfsr, "Dimuon_massfsr/F");
+		ntuple->Branch("Dimuon_ptfsr", &Dimuon_ptfsr, "Dimuon_ptfsr/F");
 
 		ntuple->Branch("nJet", &nJet, "nJet/I");
 		ntuple->Branch("nJet_selected", &nJet_selected, "nJet_selected/I");
@@ -1487,6 +1505,7 @@ void process()
 			mu._pt = Muon_pt[i];
 			mu._eta = Muon_eta[i];
 			mu._phi = Muon_phi[i];
+			mu._mass = Muon_mass[i];
 			mu._dz = Muon_dz[i];
 			mu._dxy = Muon_dxy[i];
 			mu._charge = Muon_charge[i];
@@ -1496,6 +1515,7 @@ void process()
 			mu._isTracker = Muon_isTracker[i];
 			mu._isStandalone = Muon_isStandalone[i];
 			mu._isMedium = Muon_mediumId[i];
+			mu._isTight = Muon_tightId[i];
 			mu._nStations = Muon_nStations[i];
 			mu._fsrPhotonIdx = Muon_fsrPhotonIdx[i];
 			mu._idx = i;
@@ -1511,27 +1531,23 @@ void process()
 			mu._bsConstrainedPt > 0.f;
 
 			if(isBSconstr){
-				if(!__isNtuple){
-					mu._ptcorr=pt_scale(!__isMC, mu._bsConstrainedPt, mu._eta, mu._phi, mu._charge, *cset_BSC, 20.);
-					if(__isMC) mu._ptcorr=pt_resol(mu._ptcorr, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_BSC, 20.);
+				if(true/*!__isNtuple*/){	// BSC disabled during ROUND0, re-enabled during ROUND1.
+					mu._ptscare=pt_scale(!__isMC, mu._bsConstrainedPt, mu._eta, mu._phi, mu._charge, *cset_BSC, 20.);
+					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_BSC, 20.);
 				}
 				else{
-					mu._ptcorr=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
-					if(__isMC) mu._ptcorr=pt_resol(mu._ptcorr, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
+					mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
+					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
 				}
 			}
 			else{
-				mu._ptcorr=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
-				if(__isMC) mu._ptcorr=pt_resol(mu._ptcorr, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
+				mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
+				if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
 			}
-			mu._ptscare = mu._ptcorr;
-			mu._etacorr = mu._eta;
-			mu._phicorr = mu._phi;
-			mu._masscorr = PDG_MASS_Mu;
 
 			double bestD = 0.; int best = -1;
 			try{
-				mu4.SetPtEtaPhiM(mu._ptcorr, mu._etacorr, mu._phicorr, PDG_MASS_Mu);
+				mu4.SetPtEtaPhiM(mu._ptscare, mu._eta, mu._phi, mu._mass);
 				for(size_t g=0; g<fsrphotons->size(); ++g){
 					const auto& f = fsrphotons->at(g);
 					if(f._muonIdx != i) continue;
@@ -1547,10 +1563,10 @@ void process()
 					const auto& f = fsrphotons->at(best);
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
 					TLorentzVector mufsr4 = mu4 + fsr4;
-					mu._ptcorr = mufsr4.Pt();
-					mu._etacorr = mufsr4.Eta();
-					mu._phicorr = mufsr4.Phi();
-					mu._masscorr = mufsr4.M();
+					mu._ptfsr = mufsr4.Pt();
+					mu._etafsr = mufsr4.Eta();
+					mu._phifsr = mufsr4.Phi();
+					mu._massfsr = mufsr4.M();
 				}
 			}
 			catch(...){
@@ -1560,9 +1576,10 @@ void process()
 
 			if(__isNtuple){
 				Muon_pt_scare[i] = mu._ptscare;
-				Muon_pt_corr[i] = mu._ptcorr;
-				Muon_eta_corr[i] = mu._etacorr;
-				Muon_phi_corr[i] = mu._phicorr;
+				Muon_pt_fsr[i] = mu._ptfsr;
+				Muon_eta_fsr[i] = mu._etafsr;
+				Muon_phi_fsr[i] = mu._phifsr;
+				Muon_mass_fsr[i] = mu._massfsr;
 			}
 		muons->push_back(std::move(mu));
 		}
@@ -1572,7 +1589,7 @@ void process()
 			muons->begin(),
 				  muons->end(),
 				  [](const Muon& a, const Muon& b) {
-					  return a._ptcorr > b._ptcorr;
+					  return a._ptfsr > b._ptfsr;
 				  }
 		);
 
@@ -1883,7 +1900,7 @@ void process()
 			if (!goldenPass) continue;
 		}
 
-		if(!__isNtuple){
+		if(true /*!__isNtuple*/){	// Disabled during ROUND0, re-enabled during ROUND1.
 			if(!HLT_IsoMu24) continue;
 
 			if(!flg._goodVertices) continue;
@@ -1924,7 +1941,7 @@ void process()
 //		setNoMuonCuts.hFsrPhotonphi->Fill(phi);
 //		setNoMuonCuts.hFsrPhotonpteta->Fill(eta, pt);
 
-		if(electronveto && !__isNtuple) continue;
+		if(electronveto /*&& !__isNtuple*/) continue;	// Veto disabled for ROUND0, re-enabled for ROUND1.
 		if(extramuonveto) continue;
 
 //		prepare the pairs of muons
@@ -1935,7 +1952,7 @@ void process()
 			{
 				if(!passMuons(*it, *jt, trigobjs, /*csets,*/ __isMC, event, luminosityBlock)) continue;
 				dve_dlinnyx_spichki = true;
-				if(it->_ptcorr >= jt->_ptcorr){
+				if(it->_ptfsr >= jt->_ptfsr){
 					muons1.push_back(*it); muons2.push_back(*jt);
 				}
 				else{
@@ -1955,7 +1972,7 @@ void process()
 		match1 = passIsoMu24Leg(trigobjs, muons1.at(0), __isMC, event, luminosityBlock);
 		match2 = passIsoMu24Leg(trigobjs, muons2.at(0), __isMC, event, luminosityBlock);
 		if(match1 && match2){
-			triggerMuon = (muons1.at(0)._ptcorr >= muons2.at(0)._ptcorr) ? &muons1.at(0) : &muons2.at(0);
+			triggerMuon = (muons1.at(0)._ptfsr >= muons2.at(0)._ptfsr) ? &muons1.at(0) : &muons2.at(0);
 		}
 		else if(match1){
 			triggerMuon = &muons1.at(0);
@@ -2023,10 +2040,10 @@ void process()
 		}
 
 		// Leading and subleading jets/muons
-		mupt_lead = muons1.at(0)._ptcorr;
-		mupt_sub = muons2.at(0)._ptcorr;
-		mueta_lead = muons1.at(0)._etacorr;
-		mueta_sub = muons2.at(0)._etacorr;
+		mupt_lead = muons1.at(0)._ptfsr;
+		mupt_sub = muons2.at(0)._ptfsr;
+		mueta_lead = muons1.at(0)._etafsr;
+		mueta_sub = muons2.at(0)._etafsr;
 		muonidx_lead = muons1.at(0)._idx;
 		muonidx_sub = muons2.at(0)._idx;
 		if(jets_selected.size()>1){
@@ -2071,8 +2088,15 @@ void process()
 
 		Dimuon_mass = dimuon._mass;
 		Dimuon_pt = dimuon._pt;
-		Dimuon_mass_corr = dimuon._masscorr;
-		Dimuon_pt_corr = dimuon._ptcorr;
+		Dimuon_massfsr = dimuon._massfsr;
+		Dimuon_ptfsr = dimuon._ptfsr;
+
+		signal = (event_._massRegion & 1<<0) != 0;			// Signal region
+		HSideband = (event_._massRegion & 1<<1) != 0;		// Higgs sideband
+		signalExt = (event_._massRegion & 1<<2) != 0;		// Signal extended
+		ZSideband = (event_._massRegion & 1<<3) != 0;		// Z sideband
+		ZSidebandRest = (event_._massRegion & 1<<4) != 0;	// Restricted Z sideband
+		massInc = (event_._massRegion & 1<<5) != 0;			// Mass inclusive
 
 		Dijet_pt = -999.;
 		Dijet_eta = -999.;
@@ -2122,8 +2146,10 @@ void printCuts()
 		<< "_subleadmuonPt		= " << _subleadmuonPt << "	" << std::endl
 		<< "_leadmuonEta		= " << _leadmuonEta << "	" << std::endl
 		<< "_subleadmuonEta		= " << _subleadmuonEta << "	" << std::endl
-		<< "_leadmuonIso		= " << _leadmuonIso << "	" << std::endl
-		<< "_subleadmuonIso		= " << _subleadmuonIso << "	" << std::endl
+		<< "_leadmuonIsoLoose		= " << _leadmuonIsoLoose << "	" << std::endl
+		<< "_subleadmuonIsoLoose		= " << _subleadmuonIsoLoose << "	" << std::endl
+		<< "_leadmuonIsoTight		= " << _leadmuonIsoTight << "	" << std::endl
+		<< "_subleadmuonIsoTight		= " << _subleadmuonIsoTight << "	" << std::endl
 		<< "_muondxy		= " << _muondxy << "	" << std::endl
 		<< "_muondz			= " << _muondz << "	" << std::endl
 		<< "_muon_dR		= " << _muon_dR << "	" << std::endl
@@ -2175,8 +2201,8 @@ int main(int argc, char** argv)
 		("subleadmuonPt", po::value<double>(&_subleadmuonPt)->default_value(_subleadmuonPt), "Muon Pt Cut")
 		("leadmuonEta", po::value<double>(&_leadmuonEta)->default_value(_leadmuonEta), "Muon Eta Cut")
 		("subleadmuonEta", po::value<double>(&_subleadmuonEta)->default_value(_subleadmuonEta), "Muon Eta Cut")
-		("leadmuonIso", po::value<double>(&_leadmuonIso)->default_value(_leadmuonIso), "Muon Isolation Cut")
-		("subleadmuonIso", po::value<double>(&_subleadmuonIso)->default_value(_subleadmuonIso), "Muon Isolation Cut")
+		("leadmuonIsoLoose", po::value<double>(&_leadmuonIsoLoose)->default_value(_leadmuonIsoLoose), "Muon Isolation Cut")
+		("subleadmuonIsoLoose", po::value<double>(&_subleadmuonIsoLoose)->default_value(_subleadmuonIsoLoose), "Muon Isolation Cut")
 		("leadJetPt", po::value<double>(&_leadJetPt)->default_value(_leadJetPt), "Lead Jet Pt Cut")
 		("subleadJetPt", po::value<double>(&_subleadJetPt)->default_value(_subleadJetPt), "SubLeading Jet Pt Cut")
 		("metPt", po::value<double>(&_metPt)->default_value(_metPt), "MET Pt Cut")
@@ -2216,8 +2242,8 @@ int main(int argc, char** argv)
 	_subleadmuonPt = vm["subleadmuonPt"].as<double>();
 	_leadmuonEta = vm["leadmuonEta"].as<double>();
 	_subleadmuonEta = vm["subleadmuonEta"].as<double>();
-	_leadmuonIso = vm["leadmuonIso"].as<double>();
-	_subleadmuonIso = vm["subleadmuonIso"].as<double>();
+	_leadmuonIsoLoose = vm["leadmuonIsoLoose"].as<double>();
+	_subleadmuonIsoLoose = vm["subleadmuonIsoLoose"].as<double>();
 	_leadJetPt = vm["leadJetPt"].as<double>();
 	_subleadJetPt = vm["subleadJetPt"].as<double>();
 	_metPt = vm["metPt"].as<double>();
