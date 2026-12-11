@@ -2013,9 +2013,9 @@ void process()
 			double baseline_jetpt = (year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0) ? 50. : _subleadJetPt;
 			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0){
 //				if(__isNtuple){	// // COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
-					jets_selected.push_back(*it);
-					nJet_selected++;
-					continue;
+//					jets_selected.push_back(*it);
+//					nJet_selected++;
+//					continue;
 //				}
 				if(jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 && jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4){
 					jets_selected.push_back(*it);
