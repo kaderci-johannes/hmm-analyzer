@@ -189,7 +189,7 @@ bool passVertex(Vertices* v)
 	return v->front()._npvsGood >= 1;
 }
 
-bool passMuon(Muon const& m, MuonType id=kLead)
+bool passMuon(Muon const& m, int year, MuonType id=kLead)
 {
 	float pt = m._pt;
 	float ptfsr = m._ptfsr;
@@ -199,8 +199,8 @@ bool passMuon(Muon const& m, MuonType id=kLead)
 
 	if (id==kLead)
 	{
-		bool id = ptfsr < 30. ? m._isTight : m._isMedium;
-		bool iso = ptfsr < 30. ? (m._pfRelIso04_all < _leadmuonIsoTight) : (m._pfRelIso04_all < _leadmuonIsoLoose);
+		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _leadmuonIsoTight) : (m._pfRelIso04_all < _leadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
 				ptfsr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta &&
 				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
@@ -209,8 +209,8 @@ bool passMuon(Muon const& m, MuonType id=kLead)
 	}
 	else
 	{
-		bool id = ptfsr < 30. ? m._isTight : m._isMedium;
-		bool iso = ptfsr < 30. ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
+		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
 				ptfsr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
 				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
@@ -271,13 +271,13 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 
 //	double corrected_pt = corrBSPt(m, csets, isMC, evt, lumi);
 //	double corrected_pt = m._ptfsr;
-	if(m._pt <= _muonMatchedPt) return false;
+	if(m._ptfsr <= _muonMatchedPt) return false;
 
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
 		if((it->_filterBits & (1 << 3)) == 0 ) continue;		// COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
-		float deta = m._eta - it->_eta;
-		float dphi = std::fabs(m._phi - it->_phi);
+		float deta = m._etafsr - it->_etafsr;
+		float dphi = std::fabs(m._phifsr - it->_phifsr);
 		if (dphi > M_PI) dphi = 2.0f * M_PI - dphi;
 		float dR2 = deta * deta + dphi * dphi;
 		if (dR2 < _muon_dR2) return true;	// Within loops, sqrt is computationally intensive. Therefore, the comparison is done through dR^2.
@@ -298,7 +298,7 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 	return passMuonHLT(trigobjs, mu, isMC, evt, lumi);
 }
 
-bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vector<std::unique_ptr<correction::CorrectionSet>>& csets, */bool isMC, uint32_t evt, uint32_t lumi)
+bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vector<std::unique_ptr<correction::CorrectionSet>>& csets, */bool isMC, uint32_t evt, uint32_t lumi, int year)
 {
 	float pt1_corr = m1._ptfsr; //corrBSPt(m1, csets, isMC, evt, lumi);
 	float pt2_corr = m2._ptfsr; //corrBSPt(m2, csets, isMC, evt, lumi);
@@ -309,8 +309,8 @@ bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vecto
 	float sublead_pt_corr   = std::min(pt1_corr, pt2_corr);
 
 	bool OS = m1._charge*m2._charge == -1;	// Opposite signed muons
-	bool passLead = passMuon(leadmuon, kLead);
-	bool passSublead = passMuon(subleadmuon, kSubLead);
+	bool passLead = passMuon(leadmuon, year, kLead);
+	bool passSublead = passMuon(subleadmuon, year, kSubLead);
 	bool passHLT = passIsoMu24Leg(trigobjs, m1, isMC, evt, lumi) || passIsoMu24Leg(trigobjs, m2, isMC, evt, lumi);	// Disabled during ROUND0, re-enabled during ROUND1.
 
 	return OS && passLead && passSublead && passHLT;
@@ -320,14 +320,14 @@ bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons -
 	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		if(m._pt>20 && -2.4<=m._eta && m._eta<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
+		if(m._ptfsr>20 && -2.4<=m._etafsr && m._etafsr<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
 }
 
 bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons - NOT VH
 	if(!E || E->empty()) return false;		// No electron, no reason to veto.
-	for(const auto& e : *E) if(e._pt > 20 && std::abs(e._eta) < 2.5 && e._mvaIso_WP90) return true;
+	for(const auto& e : *E) if(e._pt > 10 && std::abs(e._eta) < 2.4 && e._mvaIso_WP90) return true;
 	return false;
 }
 
@@ -646,8 +646,8 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 	int nb_loose=0;
 	for(auto jet : jets_selected){
 		if(std::abs(jet._eta)<2.5){
-			if(jet._btag>btag_m){				// Medium b-tag cut
-				if(__isNtuple){
+			if(jet._btag>btag_m){			// Medium b-tag cut
+				if(true /*__isNtuple*/){	// Disabled during ROUND0, re-enabled during ROUND1.
 					bveto=true;
 				}
 				else{
@@ -1548,6 +1548,7 @@ void process()
 			double bestD = 0.; int best = -1;
 			try{
 				mu4.SetPtEtaPhiM(mu._ptscare, mu._eta, mu._phi, mu._mass);
+				TLorentzVector mufsr4 = mu4;
 				for(size_t g=0; g<fsrphotons->size(); ++g){
 					const auto& f = fsrphotons->at(g);
 					if(f._muonIdx != i) continue;
@@ -1562,12 +1563,12 @@ void process()
 				if(best!=-1){
 					const auto& f = fsrphotons->at(best);
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
-					TLorentzVector mufsr4 = mu4 + fsr4;
-					mu._ptfsr = mufsr4.Pt();
-					mu._etafsr = mufsr4.Eta();
-					mu._phifsr = mufsr4.Phi();
-					mu._massfsr = mufsr4.M();
+					mufsr4 += fsr4;
 				}
+				mu._ptfsr = mufsr4.Pt();
+				mu._etafsr = mufsr4.Eta();
+				mu._phifsr = mufsr4.Phi();
+				mu._massfsr = mufsr4.M();
 			}
 			catch(...){
 				cout<<"LAST VALUE:\nFSR Photon idx: "<<mu._fsrPhotonIdx<<endl;
@@ -1950,7 +1951,7 @@ void process()
 		for (analysis::core::Muons::const_iterator it=muons->begin(); it!=muons->end(); ++it){
 			for (analysis::core::Muons::const_iterator jt=(it+1); jt!=muons->end(); ++jt)
 			{
-				if(!passMuons(*it, *jt, trigobjs, /*csets,*/ __isMC, event, luminosityBlock)) continue;
+				if(!passMuons(*it, *jt, trigobjs, /*csets,*/ __isMC, event, luminosityBlock, year)) continue;
 				dve_dlinnyx_spichki = true;
 				if(it->_ptfsr >= jt->_ptfsr){
 					muons1.push_back(*it); muons2.push_back(*jt);
@@ -1983,11 +1984,11 @@ void process()
 		if(!triggerMuon && !__isNtuple) continue;
 		if(__isMC){
 			try{
-				sf_muid1 *= muon_ID_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._pt, muons1.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muid2 *= muon_ID_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._pt, muons2.at(0)._eta, year, "nominal", *cset_muonZ);
-				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_pt, triggerMuon->_eta, year, "nominal", *cset_muonZ) : 1.;	// pt >= 26, -2.4 < eta < 2.4
+				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptfsr, muons1.at(0)._etafsr, year, "nominal", *cset_muonZ);
+				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptfsr, muons1.at(0)._etafsr, year, "nominal", *cset_muonZ);
+				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muons2.at(0)._etafsr, year, "nominal", *cset_muonZ);
+				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptfsr, muons2.at(0)._etafsr, year, "nominal", *cset_muonZ);
+				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_ptfsr, triggerMuon->_etafsr, year, "nominal", *cset_muonZ) : 1.;	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}
 			catch(...){
@@ -2010,7 +2011,7 @@ void process()
 		for(Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it){
 			double baseline_jetpt = (year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0) ? 50. : _subleadJetPt;
 			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0){
-				if(__isNtuple){
+				if(true /*__isNtuple*/){	// // COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
 					jets_selected.push_back(*it);
 					nJet_selected++;
 					continue;
