@@ -72,6 +72,7 @@ double __lumi;
 double __sigma_bkg;
 double __sumw;
 bool __genPUMC;
+Long64_t __ntest;
 std::string __puMCfilename;
 std::string __puDATAfilename;
 std::atomic<bool> __continueRunning = true;
@@ -1403,6 +1404,7 @@ void process()
 			cout<<"Creating MC specific branches..";
 			ntuple->Branch("genWeight", &genWeight, "genWeight/F");
 			ntuple->Branch("w_pu", &pu, "w_pu/D");
+			cout<<"Done!"<<endl;
 		}
 		ntuple->Branch("w_muid1",&sf_muid1);
 		ntuple->Branch("w_muiso1",&sf_muiso1);
@@ -1422,6 +1424,7 @@ void process()
 		ntuple->Branch("Flag_ecalBadCalibFilter", &Flag_ecalBadCalibFilter);
 	}
 	float rho = 0.;
+
 	//	Event loop
 	Long64_t numEntries = streamer._chain->GetEntries();
 	if(!std::isfinite(numEntries)){
@@ -1433,7 +1436,7 @@ void process()
 		mode0=false; mode1=false; match1=false; match2=false; passCategorize=false; jetidtight_lead=false; jetidtight_sub=false; jetidtightLV_lead=false; jetidtightLV_sub=false;
 		jetidx0_lead = -1, jetidx0_sub = -1, jetidx1_lead = -1, jetidx1_sub = -1;
 		sf_muid1=1.; sf_muiso1=1.; sf_muid2=1.; sf_muiso2=1.; sf_mutrig=1.; sf_btag_l=1.; sf_btag_m=1.; sf=1.; pu=1.;
-//		if(i>nTest) break;		// Limit number of events for testing purposes - Type: Long64_t, Max. value: std::numeric_limits<Long64_t>::max()
+		if(i==__ntest) break;		// Limit number of events for testing purposes - Type: Long64_t, Max. value: std::numeric_limits<Long64_t>::max()
 		trigobjs->clear();
 		electrons->clear();
 		muons->clear();
@@ -2156,7 +2159,8 @@ int main(int argc, char** argv)
 		("input", po::value<std::string>(), "a file specifying all the ROOT files to process")
 		("isMC", po::value<bool>(), "type of data: DATA vs MC")
 		("isNtuple", po::value<bool>()->default_value(false), "Toggle the ntuple mode")
-		("isCondor", po::value<bool>()->default_value(true), "setting this false, limits the update amount of the progress bar to 10, preventing condor log files from bloating")
+		("isCondor", po::value<bool>()->default_value(true), "Keeping this as true makes the progress bar update at every 12.5%, preventing condor log files from bloating")
+		("ntest", po::value<Long64_t>()->default_value(std::numeric_limits<Long64_t>::max()), "The value of this flag sets a limit to the number of events for testing purposes.")
 		("lumi", po::value<double>()->default_value(1.), "Luminosity value")
 		("sigma_bkg", po::value<double>()->default_value(1.), "Cross section of the background process")
 		("sumw", po::value<double>()->default_value(1.), "Sum of the weights")
@@ -2195,6 +2199,7 @@ int main(int argc, char** argv)
 	//	Assign globals
 	__inputfilename = vm["input"].as<std::string>();
 	__isMC = vm["isMC"].as<bool>();
+	__ntest = vm["ntest"].as<Long64_t>();
 	__isNtuple = vm["isNtuple"].as<bool>();
 	__isCondor = vm["isCondor"].as<bool>();
 	__lumi = vm["lumi"].as<double>();
