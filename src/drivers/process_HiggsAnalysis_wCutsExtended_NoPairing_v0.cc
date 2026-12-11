@@ -276,8 +276,8 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
 		if((it->_filterBits & (1 << 3)) == 0 ) continue;		// COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
-		float deta = m._etafsr - it->_etafsr;
-		float dphi = std::fabs(m._phifsr - it->_phifsr);
+		float deta = m._etafsr - it->_eta;
+		float dphi = std::remainder(m._phifsr - it->_phi, 2.0 * M_PI);
 		if (dphi > M_PI) dphi = 2.0f * M_PI - dphi;
 		float dR2 = deta * deta + dphi * dphi;
 		if (dR2 < _muon_dR2) return true;	// Within loops, sqrt is computationally intensive. Therefore, the comparison is done through dR^2.
@@ -316,11 +316,13 @@ bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vecto
 	return OS && passLead && passSublead && passHLT;
 }
 
-bool vetoExtraMuons(Muons* M){				// exclude events with certain extra leptons - NOT VH
+bool vetoExtraMuons(Muons* M, int year){				// exclude events with certain extra leptons - NOT VH
 	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		if(m._ptfsr>20 && -2.4<=m._etafsr && m._etafsr<2.4 && m._isMedium && m._pfRelIso04_all<0.25/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
+		bool id = (m._ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
+		bool iso = (m._ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
+		if(m._ptfsr>20 && -2.4<=m._etafsr && m._etafsr<2.4 && id && iso/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
 }
@@ -331,8 +333,7 @@ bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons
 	return false;
 }
 
-float jetMuondR(float jeta,float jphi, float meta, float mphi)
-{
+float jetMuondR(float jeta,float jphi, float meta, float mphi){
 	return std::hypot(jeta-meta, std::remainder(jphi-mphi, 2*M_PI));
 }
 
@@ -1890,7 +1891,7 @@ void process()
 		cat_isVBF = false;
 		bveto = false;
 		electronveto = vetoElectrons(electrons);
-		extramuonveto = vetoExtraMuons(muons);
+		extramuonveto = vetoExtraMuons(muons, year);
 
 //		Selections
 //
@@ -2011,11 +2012,11 @@ void process()
 		for(Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it){
 			double baseline_jetpt = (year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0) ? 50. : _subleadJetPt;
 			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0){
-				if(true /*__isNtuple*/){	// // COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
+//				if(__isNtuple){	// // COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
 					jets_selected.push_back(*it);
 					nJet_selected++;
 					continue;
-				}
+//				}
 				if(jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 && jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4){
 					jets_selected.push_back(*it);
 					nJet_selected++;
@@ -2259,4 +2260,4 @@ int main(int argc, char** argv)
 	return 0;
 }
 
-// VIM DID NOT DELETE ANYTHING FROM THIS FILE SO FAR!!!!!!! 
+// VIM DID NOT DELETE ANYTHING FROM THIS FILE SO FAR!!!!!!!
