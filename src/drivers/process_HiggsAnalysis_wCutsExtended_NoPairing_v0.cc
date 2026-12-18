@@ -776,7 +776,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 		dijet._eta = dijeteta;
 		dijet._deta = detajj;
 		dijet._mass = dijetmass;
-		if((p4lead.Pt()<=35. || p4sub.Pt()<=30. || dijetmass<=400. || detajj<=2.5)){
+		if((p4lead.Pt()<=35. || p4sub.Pt()<=25. || dijetmass<=400. || detajj<=2.5)){
 			cat_isGGH=true;
 			if(!__isNtuple){
 				for(auto hSet : {set2Jets, setAllJets}){
@@ -834,7 +834,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 					}
 				}
 			}
-			if(ptl_max > 35. && pts_max > 30 && best > 400. && deta_max > 2.5) mode1=true;
+			if(ptl_max > 35. && pts_max > 25  && best > 400. && deta_max > 2.5) mode1=true;
 		}
 		//else cout<<"nJ>=2 Fail pTlead, Mjj, |deta|:"<<p4lead.Pt()<<", "<<dijetmass<<", "<<detajj<<endl;
 	}
@@ -1657,22 +1657,6 @@ void process()
 			jet._chMult = Jet_chMultiplicity[i];
 			jet._neMult = Jet_neMultiplicity[i];
 			jet._idx = i;
-			try{
-				jet._jetId = getJetId(jet._eta, jet._chHEF, jet._neHEF, jet._chEmEF, jet._neEmEF, jet._muEF, jet._chMult, jet._neMult, *cset_jetid);
-			}
-			catch(const std::exception& e){
-				std::cerr
-				<< "JetId error for jet " << i
-				<< ", year=" << year
-				<< ", period=" << period
-				<< ", eta=" << jet._eta
-				<< " chMult=" << static_cast<int>(Jet_chMultiplicity[i])
-				<< " neMult=" << static_cast<int>(Jet_neMultiplicity[i])
-				<< " total=" << jet._chMult + jet._neMult
-				<< ": " << e.what()
-				<< std::endl;
-				throw;
-			}
 
 			if(year<2024){
 				jet._btag = Jet_btagPNetB[i];
@@ -1800,6 +1784,23 @@ void process()
 
 			if(jet._ptcorr < 15.0) continue;
 
+			try{
+				jet._jetId = getJetId(jet._eta, jet._chHEF, jet._neHEF, jet._chEmEF, jet._neEmEF, jet._muEF, jet._chMult, jet._neMult, *cset_jetid);
+			}
+			catch(const std::exception& e){
+				std::cerr
+				<< "JetId error for jet " << i
+				<< ", year=" << year
+				<< ", period=" << period
+				<< ", eta=" << jet._eta
+				<< " chMult=" << static_cast<int>(Jet_chMultiplicity[i])
+				<< " neMult=" << static_cast<int>(Jet_neMultiplicity[i])
+				<< " total=" << jet._chMult + jet._neMult
+				<< ": " << e.what()
+				<< std::endl;
+				throw;
+			}
+
 			const bool idTightLV = (jet._jetId & 1<<2) != 0;
 			const bool passEMFraction = (jet._chEmEF + jet._neEmEF) < 0.9;
 			const bool eligibleForVeto = idTightLV && passEMFraction;
@@ -1808,7 +1809,6 @@ void process()
 				jet._passVetoMap = false;
 //				passJetVeto = false;					For ROUND0, jets are discarded, not events during jetvetomaps.
 //				break;									For ROUND0, jets are discarded, not events during jetvetomaps.
-				continue;							//	For ROUND0, jets are discarded, not events during jetvetomaps.
 			}
 			jets->push_back(std::move(jet));
 		}
