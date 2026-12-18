@@ -1624,7 +1624,6 @@ void process()
 			}
 		}
 
-		bool passJetVeto = true;
 		for (size_t i=0; i<nJet; i++) {
 			Jet jet;
 			pair<double, double> jer;
@@ -1805,14 +1804,10 @@ void process()
 			const bool passEMFraction = (jet._chEmEF + jet._neEmEF) < 0.9;
 			const bool eligibleForVeto = idTightLV && passEMFraction;
 
-			if(eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
-				jet._passVetoMap = false;
-//				passJetVeto = false;					For ROUND0, jets are discarded, not events during jetvetomaps.
-//				break;									For ROUND0, jets are discarded, not events during jetvetomaps.
-			}
+			if(eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)) jet._passVetoMap = false;
+
 			jets->push_back(std::move(jet));
 		}
-//		if(!passJetVeto) continue;						For ROUND0, jets are discarded, not events during jetvetomaps.
 
 		Jet dijet;	// Pull the dijet parameters (mass, pt, etc.) out of categorize ().
 
@@ -1926,6 +1921,7 @@ void process()
 		if(year<2024){
 			if(run>362433 && run<367144){
 				for(auto& jet : *jets){
+					if(!jet._passVetoMap) continue;
 					if(PuppiMET_pt<100) continue;
 					if(jet._pt<50) continue;
 					if(-0.5 > jet._eta || jet._eta > -0.1) continue;
@@ -2024,7 +2020,7 @@ void process()
 //					nJet_selected++;
 //					continue;
 //				}
-				if(jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>=0.4 && jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>=0.4){
+				if(jetMuondR(it->_eta, it->_phi, muons1.at(0)._eta, muons1.at(0)._phi)>0.4 && jetMuondR(it->_eta, it->_phi, muons2.at(0)._eta, muons2.at(0)._phi)>0.4){
 					jets_selected.push_back(*it);
 					nJet_selected++;
 					// Print out the jet's properties
