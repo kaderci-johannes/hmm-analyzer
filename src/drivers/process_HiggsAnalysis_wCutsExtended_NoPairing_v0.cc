@@ -1338,7 +1338,7 @@ void process()
 	Float_t Jet_pt_corr[100], Jet_eta_corr[100], Jet_phi_corr[100];
 	Float_t Dijet_pt=0., Dijet_eta=0., Dijet_mass=0., Dijet_deta=0.;
 
-	double sf_muid1, sf_muiso1, sf_muid2, sf_muiso2, sf_mutrig, sf_btag_l, sf_btag_m, sf, pu;
+	double genWeightNorm, sf_muid1, sf_muiso1, sf_muid2, sf_muiso2, sf_mutrig, sf_btag_l, sf_btag_m, sf, pu;
 
 	std::string MET_coll = "PuppiMET";
 	if(__isNtuple){
@@ -1428,6 +1428,7 @@ void process()
 		if(__isMC){
 			cout<<"Creating MC specific branches..";
 			ntuple->Branch("genWeight", &genWeight, "genWeight/F");
+			ntuple->Branch("genWeightNorm", &genWeightNorm, "genWeightNorm/F");
 			ntuple->Branch("w_pu", &pu, "w_pu/D");
 			cout<<"Done!"<<endl;
 		}
@@ -1481,6 +1482,8 @@ void process()
 		int_assign(intt_npvs, PV_npvs, PV_npvs_s, PV_npvs_u);
 		int_assign(intt_npvsGood, PV_npvsGood, PV_npvsGood_s, PV_npvsGood_u);
 		int_assign(intt_gj, nGenJet, nGenJet_s, nGenJet_u, __isMC);
+
+		genWeightNorm = genWeight*Norm;
 
 //		HOW TO RUN THROUGH THE ENTIRE GOLDEN JSON FILE?
 //		for(auto json : {json_b,json_c}) for(auto run : json.items()) for(auto lumi : run.value()) cout<<run.key()<<" "<<lumi[0]<<" - "<<lumi[1]<<endl;
