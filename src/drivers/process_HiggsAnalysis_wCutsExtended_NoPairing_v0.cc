@@ -1760,7 +1760,6 @@ void process()
 			}
 			jecfactor = jecfast*jecrel*jecabs*jecres;
 			jet._mass *= jecfactor;
-			if(jet._ptcorr < 15.0) continue;
 			if(__isMC){
 				try{
 					jer = JER(jet._eta, jet._ptcorr, rho, *cset_jerc, jerScaleName, jerResName);
@@ -1799,9 +1798,11 @@ void process()
 			Jet_eta_corr[i] = jet._eta;
 			Jet_phi_corr[i] = jet._phi;
 
-			const bool passJetID = (jet._jetId & 1<<2) != 0;
+			if(jet._ptcorr < 15.0) continue;
+
+			const bool idTightLV = (jet._jetId & 1<<2) != 0;
 			const bool passEMFraction = (jet._chEmEF + jet._neEmEF) < 0.9;
-			const bool eligibleForVeto = passJetID && passEMFraction;
+			const bool eligibleForVeto = idTightLV && passEMFraction;
 
 			if(eligibleForVeto && !PASS_JET_VETO(jet._eta, jet._phi, *cset_jetveto, key_jetveto)){
 				jet._passVetoMap = false;
@@ -2017,7 +2018,7 @@ void process()
 		nJet_selected = 0;
 		for(Jets::const_iterator it=jets->begin(); it!=jets->end(); ++it){
 			double baseline_jetpt = (year==2024 && std::abs(it->_eta)>2.5 && std::abs(it->_eta)<3.0) ? 50. : _subleadJetPt;
-			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0){
+			if(it->_ptcorr>baseline_jetpt && std::abs(it->_eta)<4.7 && (it->_jetId & 1<<1) != 0 && it->_passVetoMap){
 //				if(__isNtuple){	// // COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
 //					jets_selected.push_back(*it);
 //					nJet_selected++;
@@ -2154,10 +2155,10 @@ void printCuts()
 		<< "_subleadmuonPt		= " << _subleadmuonPt << "	" << std::endl
 		<< "_leadmuonEta		= " << _leadmuonEta << "	" << std::endl
 		<< "_subleadmuonEta		= " << _subleadmuonEta << "	" << std::endl
-		<< "_leadmuonIsoLoose		= " << _leadmuonIsoLoose << "	" << std::endl
-		<< "_subleadmuonIsoLoose		= " << _subleadmuonIsoLoose << "	" << std::endl
-		<< "_leadmuonIsoTight		= " << _leadmuonIsoTight << "	" << std::endl
-		<< "_subleadmuonIsoTight		= " << _subleadmuonIsoTight << "	" << std::endl
+		<< "_leadmuonIsoLoose	= " << _leadmuonIsoLoose << "	" << std::endl
+		<< "_subleadmuonIsoLoose	= " << _subleadmuonIsoLoose << "	" << std::endl
+		<< "_leadmuonIsoTight	= " << _leadmuonIsoTight << "	" << std::endl
+		<< "_subleadmuonIsoTight	= " << _subleadmuonIsoTight << "	" << std::endl
 		<< "_muondxy		= " << _muondxy << "	" << std::endl
 		<< "_muondz			= " << _muondz << "	" << std::endl
 		<< "_muon_dR		= " << _muon_dR << "	" << std::endl
