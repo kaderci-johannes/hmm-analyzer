@@ -237,23 +237,23 @@ double pt_scale_var(double pt, double eta, double phi, int charge, string updn, 
 }
 
 
-double muon_ID_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset) {
+double muon_ID_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset, const char* key="NUM_MediumID_DEN_TrackerMuons") {
     double sf = 1.;
     double sf_eta = std::abs(eta);
-    sf *= cset.at("NUM_MediumID_DEN_TrackerMuons")->evaluate({sf_eta, pt, c});          // "NUM_MediumPromptID_DEN_TrackerMuons" maybe?
+    sf *= cset.at(key)->evaluate({sf_eta, pt, c});          // "NUM_MediumPromptID_DEN_TrackerMuons" maybe?
     return sf;
 }
 
-double muon_ISO_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset) {
+double muon_ISO_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset, const char* key="NUM_LoosePFIso_DEN_MediumID") {
     double sf = 1.;
     double sf_eta = (year < 2023) ? std::abs(eta) : eta;
-    sf *= cset.at("NUM_LoosePFIso_DEN_MediumID")->evaluate({std::abs(eta), pt, c});     // "NUM_LoosePFIso_DEN_MediumPromptID" maybe?
+    sf *= cset.at(key)->evaluate({std::abs(eta), pt, c});     // "NUM_LoosePFIso_DEN_MediumPromptID" maybe?
     return sf;
 }
 
-double muon_HLT_SF(double pt, double eta, int year, const char *variation, const correction::CorrectionSet& cset){
+double muon_HLT_SF(double pt, double eta, int year, const char *variation, const correction::CorrectionSet& cset, const char* key="NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium"){
     double sf_eta = eta;
-    return cset.at("NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium")->evaluate({sf_eta, pt, variation});
+    return cset.at(key)->evaluate({sf_eta, pt, variation});
 }
 
 //double JEC(double JetA, double eta, double pt, double rho, double phi, const correction::CorrectionSet& cset, const std::string& correctionName, int year, int era, double run=-1.){
