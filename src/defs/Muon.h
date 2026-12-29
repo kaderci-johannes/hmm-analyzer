@@ -55,6 +55,7 @@ namespace analysis
 					_trackIsoSumPt = 0;
 					_trackIsoSumPtCorr = 0;
 					_pfRelIso04_all = 0;
+					_pfRelIso04_fsr = 0;
 
 					_hIso = 0;
 					_eIso = 0;
@@ -123,6 +124,7 @@ namespace analysis
 				float _trackIsoSumPt;
 				float _trackIsoSumPtCorr;
 				float _pfRelIso04_all;
+				float _pfRelIso04_fsr;
 
 				float _hIso;
 				float _eIso;

@@ -123,12 +123,11 @@ double get_rndm(double eta, double phi, float nL, std::uint64_t evtNumber, std::
 
     // instantiate CB and get random number following the CB
     CrystalBall cb(mean, sigma, alpha, n);
-    const int evtSeed = static_cast<int>(evtNumber ^ (evtNumber >> 32));
-    double rndm = cset.at("RandomSmearing")->evaluate({evtSeed, (int)lumiNumber, phi});
+    const std::uint32_t evtSeed = static_cast<std::uint32_t>(evtNumber ^ (evtNumber >> 32));
+    double rndm = cset.at("RandomSmearing")->evaluate({(int)evtSeed, (int)lumiNumber, phi});
 
     return cb.invcdf(rndm);
 }
-
 
 double get_std(double pt, double eta, float nL, const correction::CorrectionSet& cset) {
 
@@ -158,7 +157,7 @@ double get_k(double eta, string var, const correction::CorrectionSet& cset) {
 }
 
 
-double pt_resol(double pt, double eta, double phi, float nL, std::int64_t evtNumber, std::int32_t lumiNumber, const correction::CorrectionSet& cset, double low_pt_threshold = 26) {
+double pt_resol(double pt, double eta, double phi, float nL, std::int64_t evtNumber, std::int32_t lumiNumber, const correction::CorrectionSet& cset, double low_pt_threshold = 0.) {
     // load correction values
     double rndm = (double) get_rndm(eta, phi, nL, evtNumber, lumiNumber, cset);
     double std = (double) get_std(pt, eta, nL, cset);
@@ -167,7 +166,7 @@ double pt_resol(double pt, double eta, double phi, float nL, std::int64_t evtNum
     // calculate corrected value and return original value if a parameter is nan
     double ptc = pt * ( 1 + k * std * rndm);
     if (isnan(ptc)) ptc = pt;
-    if(ptc / pt > 2 || ptc / pt < 0.1 || ptc < 0 || pt < low_pt_threshold || pt > 200){
+    if(ptc / pt > 2 || ptc / pt < 0.1 || ptc < 0 || pt < low_pt_threshold || pt > 200.){
         ptc = pt;
     }
     // TODO: Understand why for evts with pT < threshold the pt_corr is set to one
@@ -202,15 +201,14 @@ double pt_resol_var(double pt_woresol, double pt_wresol, double eta, string updn
     return pt_var;
 }
 
-double pt_scale(bool is_data, double pt, double eta, double phi, int charge, const correction::CorrectionSet& cset, double low_pt_threshold = 0) {
+double pt_scale(bool is_data, double pt, double eta, double phi, int charge, const correction::CorrectionSet& cset, double low_pt_threshold = 0.) {
 
     // use right correction
     string dtmc = is_data ? "data" : "mc";
 
     double a = cset.at("a_"+dtmc)->evaluate({eta, phi, "nom"});
     double m = cset.at("m_"+dtmc)->evaluate({eta, phi, "nom"});
-    if(pt < low_pt_threshold)
-        return pt;
+    if(pt < low_pt_threshold || pt > 200.) return pt;
 
     return 1. / (m/pt + charge * a);
 }

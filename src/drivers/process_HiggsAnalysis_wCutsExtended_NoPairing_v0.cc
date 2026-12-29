@@ -276,9 +276,9 @@ bool passMuonHLT(TrigObjs* trigobjs, Muon const& m, bool isMC, uint32_t evt, uin
 	for(auto it = trigobjs->begin(); it != trigobjs->end(); ++it){
 		if(std::abs(it->_id) != 13) continue;
 		if((it->_filterBits & (1 << 3)) == 0 ) continue;		// COMMENTED OUT FOR ROUND0 SYNC, PUT BACK IN FOR ROUND1.
-		float deta = m._etafsr - it->_eta;
-		float dphi = std::remainder(m._phifsr - it->_phi, 2.0 * M_PI);
-		if (dphi > M_PI) dphi = 2.0f * M_PI - dphi;
+		float deta = m._eta - it->_eta;
+		float dphi = std::remainder(m._phi - it->_phi, 2.0 * M_PI);
+//		if (dphi > M_PI) dphi = 2.0f * M_PI - dphi;
 		float dR2 = deta * deta + dphi * dphi;
 		if (dR2 < _muon_dR2) return true;	// Within loops, sqrt is computationally intensive. Therefore, the comparison is done through dR^2.
 	}
@@ -1203,6 +1203,7 @@ void process()
 	SET_BRANCH_FLOAT_ARRAY(FsrPhoton_relIso03);
 	SET_BRANCH_FLOAT_ARRAY(FsrPhoton_dROverEt2);
 	SET_BRANCH_SHORT_ARRAY(FsrPhoton_muonIdx);
+	SET_BRANCH_SHORT_ARRAY(FsrPhoton_electronIdx);
 
 	trigobjs = new std::vector<TrigObj>();
 	electrons = new std::vector<Electron>();
@@ -1482,6 +1483,7 @@ void process()
 			fsrphoton._eta = FsrPhoton_eta[i];
 			fsrphoton._phi = FsrPhoton_phi[i];
 			fsrphoton._muonIdx = FsrPhoton_muonIdx[i];
+			fsrphoton._electronIdx = FsrPhoton_electronIdx[i];
 			fsrphoton._relIso03 = FsrPhoton_relIso03[i];
 			fsrphoton._dROverEt2 = FsrPhoton_dROverEt2[i];
 			fsrphotons->push_back(std::move(fsrphoton));
@@ -1518,6 +1520,7 @@ void process()
 			mu._fsrPhotonIdx = Muon_fsrPhotonIdx[i];
 			mu._idx = i;
 			mu._pfRelIso04_all = Muon_pfRelIso04_all[i];
+			mu._pfRelIso04_fsr = mu._pfRelIso04_all*mu._pt;
 			mu._bsConstrainedPt = Muon_bsConstrainedPt[i];
 			mu._bsConstrainedChi2 = Muon_bsConstrainedChi2[i];
 
@@ -1530,17 +1533,17 @@ void process()
 
 			if(isBSconstr){
 				if(true/*!__isNtuple*/){	// BSC disabled during ROUND0, re-enabled during ROUND1.
-					mu._ptscare=pt_scale(!__isMC, mu._bsConstrainedPt, mu._eta, mu._phi, mu._charge, *cset_BSC, 20.);
-					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_BSC, 20.);
+					mu._ptscare=pt_scale(!__isMC, mu._bsConstrainedPt, mu._eta, mu._phi, mu._charge, *cset_BSC, 26.);
+					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_BSC, 26.);
 				}
 				else{
-					mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
-					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
+					mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 26.);
+					if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 26.);
 				}
 			}
 			else{
-				mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 20.);
-				if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 20.);
+				mu._ptscare=pt_scale(!__isMC, mu._pt, mu._eta, mu._phi, mu._charge, *cset_Regular, 26.);
+				if(__isMC) mu._ptscare=pt_resol(mu._ptscare, mu._eta, mu._phi, mu._nL, event, luminosityBlock, *cset_Regular, 26.);
 			}
 
 			double bestD = 0.; int best = -1;
@@ -1550,9 +1553,9 @@ void process()
 				for(size_t g=0; g<fsrphotons->size(); ++g){
 					const auto& f = fsrphotons->at(g);
 					if(f._muonIdx != i) continue;
-					if(f._pt<=2 || std::abs(f._eta)>=2.4 || f._relIso03>=1.8 || f._dROverEt2>=.012) continue;
+					if(f._electronIdx != -1 || f._pt<=2 || std::abs(f._eta)>=2.4 || f._pt/mu._pt > 0.4 || f._relIso03/mu._pt > 1.8 || f._dROverEt2>=.012) continue;
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
-					if(mu4.DeltaR(fsr4)>=.5) continue;
+					if(mu4.DeltaR(fsr4)>=.5 || mu4.DeltaR(fsr4)<=.0001) continue;
 					if(f._dROverEt2<bestD || best==-1){
 						bestD = f._dROverEt2;
 						best = g;
@@ -1562,6 +1565,7 @@ void process()
 					const auto& f = fsrphotons->at(best);
 					fsr4.SetPtEtaPhiM(f._pt, f._eta, f._phi, 0.);
 					mufsr4 += fsr4;
+					if(mu4.DeltaR(fsr4)<0.4) mu._pfRelIso04_fsr -= f._pt;
 				}
 				mu._ptfsr = mufsr4.Pt();
 				mu._etafsr = mufsr4.Eta();
@@ -1572,6 +1576,8 @@ void process()
 				cout<<"LAST VALUE:\nFSR Photon idx: "<<mu._fsrPhotonIdx<<endl;
 				throw std::runtime_error("FSR index error.");
 			}
+
+			mu._pfRelIso04_fsr = (mu._ptfsr>0.) ? mu._pfRelIso04_fsr/mu._ptfsr : -999.;
 
 			if(__isNtuple){
 				Muon_pt_scare[i] = mu._ptscare;
@@ -1984,10 +1990,10 @@ void process()
 				const char* muiso1_key = (muons1.at(0)._ptfsr<30) ? "NUM_TightPFIso_DEN_TightID" : "NUM_LoosePFIso_DEN_MediumID";
 				const char* muiso2_key = (muons2.at(0)._ptfsr<30) ? "NUM_TightPFIso_DEN_TightID" : "NUM_LoosePFIso_DEN_MediumID";
 				const char* mutrig_key = (triggerMuon->_ptfsr<30) ? "NUM_IsoMu24_DEN_CutBasedIdTight_and_PFIsoTight" : "NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium";
-				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptfsr, muons1.at(0)._etafsr, year, "nominal", *cset_muonZ, muid1_key);
-				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muons2.at(0)._etafsr, year, "nominal", *cset_muonZ, muid2_key);
-				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptfsr, muons1.at(0)._etafsr, year, "nominal", *cset_muonZ, muiso1_key);
-				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptfsr, muons2.at(0)._etafsr, year, "nominal", *cset_muonZ, muiso2_key);
+				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptfsr, muons1.at(0)._eta, year, "nominal", *cset_muonZ, muid1_key);
+				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muid2_key);
+				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptfsr, muons1.at(0)._eta, year, "nominal", *cset_muonZ, muiso1_key);
+				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muiso2_key);
 				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_ptfsr, triggerMuon->_etafsr, year, "nominal", *cset_muonZ, mutrig_key) : 1.;	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}

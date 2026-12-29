@@ -17,6 +17,7 @@ namespace analysis
 				{
 					_dROverEt2 = 0;
 					_muonIdx = 0;
+					_electronIdx = 0;
 					_relIso03 = 0;
 					Track::reset();
 					_track.reset();
@@ -27,6 +28,7 @@ namespace analysis
 				Track _track;
 				float _dROverEt2;
 				int _muonIdx;
+				int _electronIdx;
 				float _relIso03;
 
 
