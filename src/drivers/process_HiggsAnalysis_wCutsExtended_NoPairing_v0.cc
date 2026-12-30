@@ -329,7 +329,7 @@ bool vetoExtraMuons(Muons* M, int year){				// exclude events with certain extra
 
 bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons - NOT VH
 	if(!E || E->empty()) return false;		// No electron, no reason to veto.
-	for(const auto& e : *E) if(e._pt > 10 && std::abs(e._eta) < 2.5 && e._mvaIso_WP90) return true;
+	for(const auto& e : *E) if(e._pt > 10 && std::abs(e._eta) < 2.5 && e._mvaIso_WP80) return true;
 	return false;
 }
 
@@ -1133,7 +1133,7 @@ void process()
 	SET_BRANCH_FLOAT_ARRAY(Electron_pt);
 	SET_BRANCH_FLOAT_ARRAY(Electron_eta);
 	//SET_BRANCH_FLOAT_ARRAY(Electron_phi);
-	SET_BRANCH_BOOL_ARRAY(Electron_mvaIso_WP90);
+	SET_BRANCH_BOOL_ARRAY(Electron_mvaIso_WP80);
 	//SET_BRANCH_UCHAR_ARRAY(Electron_cutBased);
 
 	SET_BRANCH_INT_ARRAY(Muon_nStations);
@@ -1494,7 +1494,7 @@ void process()
 			electron._pt = Electron_pt[i];
 			electron._eta = Electron_eta[i];
 //			electron._phi = Electron_phi[i];
-			electron._mvaIso_WP90 = Electron_mvaIso_WP90[i];
+			electron._mvaIso_WP80 = Electron_mvaIso_WP80[i];
 //			electron._cutBased = Electron_cutBased[i];
 			electrons->push_back(std::move(electron));
 		}
