@@ -200,7 +200,7 @@ bool passMuon(Muon const& m, int year, MuonType id=kLead)
 	if (id==kLead)
 	{
 		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _leadmuonIsoTight) : (m._pfRelIso04_all < _leadmuonIsoLoose);
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _leadmuonIsoTight) : (m._pfRelIso04_fsr < _leadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
 				ptfsr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta &&
 				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
@@ -210,7 +210,7 @@ bool passMuon(Muon const& m, int year, MuonType id=kLead)
 	else
 	{
 		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _subleadmuonIsoTight) : (m._pfRelIso04_fsr < _subleadmuonIsoLoose);
 		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
 				ptfsr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
 				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
@@ -289,7 +289,7 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 	if(!mu._isMedium)
 		return false;
 
-	if(mu._pfRelIso04_all >= 0.25)
+	if(mu._pfRelIso04_fsr >= 0.25)
 		return false;
 
 	if(-_muonMatchedEta > mu._eta || mu._eta >= _muonMatchedEta)
@@ -321,7 +321,7 @@ bool vetoExtraMuons(Muons* M, int year){				// exclude events with certain extra
 	int Nmu = 0;
 	for(const auto& m : *M){
 		bool id = (m._ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (m._ptfsr < 30. && year > 2023) ? (m._pfRelIso04_all < _subleadmuonIsoTight) : (m._pfRelIso04_all < _subleadmuonIsoLoose);
+		bool iso = (m._ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _subleadmuonIsoTight) : (m._pfRelIso04_fsr < _subleadmuonIsoLoose);
 		if(m._pt>10 && m._ptfsr>20 && -2.4<=m._etafsr && m._etafsr<2.4 && id && iso/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
@@ -1994,7 +1994,7 @@ void process()
 				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muid2_key);
 				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptfsr, muons1.at(0)._eta, year, "nominal", *cset_muonZ, muiso1_key);
 				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muiso2_key);
-				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_ptfsr, triggerMuon->_etafsr, year, "nominal", *cset_muonZ, mutrig_key) : 1.;	// pt >= 26, -2.4 < eta < 2.4
+				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_ptfsr, triggerMuon->_eta, year, "nominal", *cset_muonZ, mutrig_key) : 1.;	// pt >= 26, -2.4 < eta < 2.4
 				sf = sf_muid1*sf_muiso1*sf_muid2*sf_muiso2*sf_mutrig;
 			}
 			catch(...){
