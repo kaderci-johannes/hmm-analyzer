@@ -93,18 +93,38 @@ std::string capture_string(const std::string fName="", const std::string search=
 
 std::string sample_id(const std::string fName=""){
     std::string s = fName;
-    size_t posMuon = s.find("Muon");
-    size_t posggH = s.find("ggH");
-    if(posMuon != std::string::npos){
-        s.erase(0,posMuon);
-        s.erase(5,-1);
+    size_t posData = s.find("data");
+    size_t posMC = s.find("mc");
+    if(posData != std::string::npos){
+        s.erase(0,12);  // len("data_2024_1_") = 12
+        size_t pos_u = s.find("_");
+        s.erase(pos_u,-1);
     }
-    else if(posggH != std::string::npos){
-        s.erase(0,posggH+4);
-        s.erase(3,-1);
+    else if(posMC != std::string::npos){
+        s.erase(0,10);  // len("mc_2024_1_") = 10
+        size_t pos_u = s.find("_");
+        s.erase(pos_u+4,-1);
     }
     else{
-        throw std::runtime_error("Invalid --input filename for ntuple mode.");
+        s="N/A";
     }
     return s;
 }
+
+//std::string sample_id(const std::string fName=""){
+//    std::string s = fName;
+//    size_t posMuon = s.find("Muon");
+//    size_t posggH = s.find("ggH");
+//    if(posMuon != std::string::npos){
+//        s.erase(0,posMuon);
+//        s.erase(5,-1);
+//    }
+//    else if(posggH != std::string::npos){
+//        s.erase(0,posggH+4);
+//        s.erase(3,-1);
+//    }
+//    else{
+//        throw std::runtime_error("Invalid --input filename for ntuple mode.");
+//    }
+//    return s;
+//}

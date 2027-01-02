@@ -35,7 +35,9 @@ namespace analysis
                     _mvahzzid_loose = false;
 
                     _cutBased = 0;
-                    _mvaIso_WP90 = 0;
+                    _deltaEtaSC = 0;
+                    _miniPFRelIso_all = 0;
+                    _mvaIso_WP80 = false;
                 }
 
                 std::vector<bool> _ids;
@@ -58,7 +60,9 @@ namespace analysis
                 bool _mvahzzid_loose;
 
                 u_char _cutBased;
-                bool _mvaIso_WP90;
+                float _deltaEtaSC;
+                float _miniPFRelIso_all;
+                bool _mvaIso_WP80;
 
         };
 
