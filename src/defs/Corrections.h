@@ -237,15 +237,14 @@ double pt_scale_var(double pt, double eta, double phi, int charge, string updn, 
 
 double muon_ID_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset, const char* key="NUM_MediumID_DEN_TrackerMuons") {
     double sf = 1.;
-    double sf_eta = std::abs(eta);
-    sf *= cset.at(key)->evaluate({sf_eta, pt, c});          // "NUM_MediumPromptID_DEN_TrackerMuons" maybe?
+    sf *= cset.at(key)->evaluate({eta, pt, c});
     return sf;
 }
 
 double muon_ISO_SF(double pt, double eta, int year, const char *c, const correction::CorrectionSet& cset, const char* key="NUM_LoosePFIso_DEN_MediumID") {
     double sf = 1.;
-    double sf_eta = (year < 2023) ? std::abs(eta) : eta;
-    sf *= cset.at(key)->evaluate({std::abs(eta), pt, c});     // "NUM_LoosePFIso_DEN_MediumPromptID" maybe?
+    double sf_eta = (year < 2023) ? std::abs(eta) : eta;    // For 2022, NUM_LoosePFIso_DEN_MediumID and NUM_TightPFIso_DEN_TightID -> Range: [0.0, 2.4)
+    sf *= cset.at(key)->evaluate({sf_eta, pt, c});     // "NUM_LoosePFIso_DEN_MediumPromptID" maybe?
     return sf;
 }
 

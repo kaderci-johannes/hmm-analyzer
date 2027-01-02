@@ -189,37 +189,6 @@ bool passVertex(Vertices* v)
 	return v->front()._npvsGood >= 1;
 }
 
-bool passMuon(Muon const& m, int year, MuonType id=kLead)
-{
-	float pt = m._pt;
-	float ptfsr = m._ptfsr;
-	float eta = m._etafsr;
-	float dxy = std::abs(m._dxy);
-	float dz = std::abs(m._dz);
-
-	if (id==kLead)
-	{
-		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _leadmuonIsoTight) : (m._pfRelIso04_fsr < _leadmuonIsoLoose);
-		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				ptfsr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta &&
-				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
-			return true;
-		}
-	}
-	else
-	{
-		bool id = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _subleadmuonIsoTight) : (m._pfRelIso04_fsr < _subleadmuonIsoLoose);
-		if (//(m._isGlobal || m._isTracker) &&				// ROUND0
-				ptfsr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta &&
-				id && iso /*&& dxy < _muondxy && dz < _muondz*/){		// ROUND0
-			return true;
-		}
-	}
-	return false;
-}
-
 bool useBeamConstraintPt(const Muon& m){
 	if(!std::isfinite(m._bsConstrainedChi2)) return false;
 	if(m._bsConstrainedChi2 >= 30.f) return false;
@@ -298,6 +267,30 @@ bool passIsoMu24Leg(TrigObjs *trigobjs, const Muon& mu, bool isMC, uint32_t evt,
 	return passMuonHLT(trigobjs, mu, isMC, evt, lumi);
 }
 
+bool passMuon(Muon const& m, int year, MuonType id=kLead)
+{
+	float pt = m._pt;
+	float ptfsr = m._ptfsr;
+	float eta = m._etafsr;
+	float dxy = std::abs(m._dxy);
+	float dz = std::abs(m._dz);
+	bool muid = (ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
+	bool dxyz = true;	// May not be necessary..
+	//	dxyz = (dxy < _muondxy) && (dz < _muondz);
+
+	if (id==kLead)
+	{
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _leadmuonIsoTight) : (m._pfRelIso04_fsr < _leadmuonIsoLoose);
+		if (ptfsr > _leadmuonPt && -_leadmuonEta <= eta && eta < _leadmuonEta && muid && iso && dxyz) return true;
+	}
+	else
+	{
+		bool iso = (ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _subleadmuonIsoTight) : (m._pfRelIso04_fsr < _subleadmuonIsoLoose);
+		if (ptfsr > _subleadmuonPt && -_subleadmuonEta <= eta && eta < _subleadmuonEta && muid && iso && dxyz) return true;
+	}
+	return false;
+}
+
 bool passMuons(Muon const& m1, Muon const& m2, TrigObjs* trigobjs, /*const vector<std::unique_ptr<correction::CorrectionSet>>& csets, */bool isMC, uint32_t evt, uint32_t lumi, int year)
 {
 	float pt1_corr = m1._ptfsr; //corrBSPt(m1, csets, isMC, evt, lumi);
@@ -320,16 +313,21 @@ bool vetoExtraMuons(Muons* M, int year){				// exclude events with certain extra
 	if(!M || M->empty()) return true;		// This safeguard is a bit overkill, since the analysis strictly uses the SingleMuon trigger(s).
 	int Nmu = 0;
 	for(const auto& m : *M){
-		bool id = (m._ptfsr < 30. && year > 2023) ? m._isTight : m._isMedium;
-		bool iso = (m._ptfsr < 30. && year > 2023) ? (m._pfRelIso04_fsr < _subleadmuonIsoTight) : (m._pfRelIso04_fsr < _subleadmuonIsoLoose);
-		if(m._pt>10 && m._ptfsr>20 && -2.4<=m._etafsr && m._etafsr<2.4 && id && iso/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
+		bool gt = m._isGlobal || m._isTracker;
+		bool id = m._isMedium;
+		bool iso = m._miniPFRelIso_all<0.4;
+		if(m._ptfsr>10 && -2.4<=m._etafsr && m._etafsr<2.4 && gt && id && iso/* && std::abs(m._dxy)<0.5 && std::abs(m._dz)<1*/) Nmu++;		// ROUND0
 	}
 	return Nmu != 2;
 }
 
 bool vetoElectrons(Electrons* E){			// exclude events with certain extra leptons - NOT VH
 	if(!E || E->empty()) return false;		// No electron, no reason to veto.
-	for(const auto& e : *E) if(e._pt > 10 && std::abs(e._eta) < 2.5 && e._mvaIso_WP80) return true;
+	for(const auto& e : *E){
+		bool sc = e._deltaEtaSC>1.4442 && e._deltaEtaSC<1.5660;	// Supercluster eta
+		bool iso = e._miniPFRelIso_all<0.4;
+		if(e._pt > 10 && std::abs(e._eta) < 2.5 && e._mvaIso_WP80 && sc && iso) return true;
+	}
 	return false;
 }
 
@@ -365,7 +363,7 @@ void categorize(TrigObjs* trigobjs, std::vector<Jet> jets_selected, vector<TLore
 
 	float M = p4dimuon_fsr.M();
 	if(M > 120. && M < 130.) event._massRegion |= (1<<0);		// Signal region
-	if((M > 110. && M < 115.) || (M > 135. && M < 150.)) event._massRegion |= (1<<1);	// Higgs sideband
+	if((M > 110. && M < 120.) || (M > 130. && M < 150.)) event._massRegion |= (1<<1);	// Higgs sideband
 	if(M > 110. && M < 150.) event._massRegion |= (1<<2);		// Signal extended
 	if(M > 70. && M < 110.) event._massRegion |= (1<<3);		// Z sideband
 	if(M > 76. && M < 106.) event._massRegion |= (1<<4);		// Restricted Z sideband
@@ -981,6 +979,7 @@ void process()
 
 	Electrons *electrons=NULL;
 	Muons *muons=NULL;
+	Muons *goodmuons=NULL;
 	Muons muons1;
 	Muons muons2;
 	TrigObjs *trigobjs=NULL;
@@ -1133,7 +1132,9 @@ void process()
 	SET_BRANCH_FLOAT_ARRAY(Electron_pt);
 	SET_BRANCH_FLOAT_ARRAY(Electron_eta);
 	//SET_BRANCH_FLOAT_ARRAY(Electron_phi);
+	SET_BRANCH_FLOAT_ARRAY(Electron_deltaEtaSC);
 	SET_BRANCH_BOOL_ARRAY(Electron_mvaIso_WP80);
+	SET_BRANCH_FLOAT_ARRAY(Electron_miniPFRelIso_all);
 	//SET_BRANCH_UCHAR_ARRAY(Electron_cutBased);
 
 	SET_BRANCH_INT_ARRAY(Muon_nStations);
@@ -1155,6 +1156,7 @@ void process()
 	SET_BRANCH_BOOL_ARRAY(Muon_tightId);
 	SET_BRANCH_SHORT_ARRAY(Muon_fsrPhotonIdx);
 	SET_BRANCH_FLOAT_ARRAY(Muon_pfRelIso04_all);
+	SET_BRANCH_FLOAT_ARRAY(Muon_miniPFRelIso_all);
 	SET_BRANCH_BOOL(HLT_IsoMu24);
 
 //	SET_BRANCH_UCHAR_ARRAY(Muon_miniIsoId);
@@ -1208,6 +1210,7 @@ void process()
 	trigobjs = new std::vector<TrigObj>();
 	electrons = new std::vector<Electron>();
 	muons = new std::vector<Muon>();
+	goodmuons = new std::vector<Muon>();
 	jets = new std::vector<Jet>();
 	genjets = new std::vector<GenJet>();
 	fsrphotons = new std::vector<FsrPhoton>();
@@ -1247,12 +1250,13 @@ void process()
 	auto cset_jetid = correction::CorrectionSet::from_file(epoch + "jetid.json.gz");				// MC and Data
 	auto cset_btag = correction::CorrectionSet::from_file(epoch + "btagging.json.gz");				// MC only
 	std::string cset_pu_filename;
-	if(year==2024 && __isNtuple){
-		cset_pu_filename = epoch + "puWeights_H.json.gz";
-	}
-	else{
-		cset_pu_filename = epoch + "puWeights.json.gz";
-	}
+//	if(year==2024 && __isNtuple){
+//		cset_pu_filename = epoch + "puWeights_H.json.gz";
+//	}
+//	else{
+//		cset_pu_filename = epoch + "puWeights.json.gz";
+//	}
+	cset_pu_filename = epoch + "puWeights.json.gz";
 	auto cset_puweight = correction::CorrectionSet::from_file(cset_pu_filename);					// MC only
 
 	Json json_golden;
@@ -1455,6 +1459,7 @@ void process()
 		trigobjs->clear();
 		electrons->clear();
 		muons->clear();
+		goodmuons->clear();
 		jets->clear();
 		genjets->clear();
 		fsrphotons->clear();
@@ -1494,12 +1499,15 @@ void process()
 			electron._pt = Electron_pt[i];
 			electron._eta = Electron_eta[i];
 //			electron._phi = Electron_phi[i];
+			electron._deltaEtaSC = Electron_deltaEtaSC[i];
 			electron._mvaIso_WP80 = Electron_mvaIso_WP80[i];
+			electron._miniPFRelIso_all = Electron_miniPFRelIso_all[i];
 //			electron._cutBased = Electron_cutBased[i];
 			electrons->push_back(std::move(electron));
 		}
 
 		for (size_t i=0; i<nMuon; i++) {
+			if(Muon_pt[i] <= 10.) continue;
 			Muon mu;
 			TLorentzVector mu4, fsr4;
 			mu._pt = Muon_pt[i];
@@ -1521,6 +1529,7 @@ void process()
 			mu._idx = i;
 			mu._pfRelIso04_all = Muon_pfRelIso04_all[i];
 			mu._pfRelIso04_fsr = mu._pfRelIso04_all*mu._pt;
+			mu._miniPFRelIso_all = Muon_miniPFRelIso_all[i];
 			mu._bsConstrainedPt = Muon_bsConstrainedPt[i];
 			mu._bsConstrainedChi2 = Muon_bsConstrainedChi2[i];
 
@@ -1571,13 +1580,12 @@ void process()
 				mu._etafsr = mufsr4.Eta();
 				mu._phifsr = mufsr4.Phi();
 				mu._massfsr = mufsr4.M();
+				mu._pfRelIso04_fsr = (mu._ptfsr>0.) ? mu._pfRelIso04_fsr/mu._ptfsr : 999.;
 			}
 			catch(...){
 				cout<<"LAST VALUE:\nFSR Photon idx: "<<mu._fsrPhotonIdx<<endl;
 				throw std::runtime_error("FSR index error.");
 			}
-
-			mu._pfRelIso04_fsr = (mu._ptfsr>0.) ? mu._pfRelIso04_fsr/mu._ptfsr : -999.;
 
 			if(__isNtuple){
 				Muon_pt_scare[i] = mu._ptscare;
@@ -1597,6 +1605,20 @@ void process()
 					  return a._ptfsr > b._ptfsr;
 				  }
 		);
+
+		for(const auto& mu : *muons){
+			if(mu._ptfsr<30.){
+				bool id_iso = (mu._isTight) && (mu._pfRelIso04_fsr<0.15);
+				if(!id_iso) continue;
+			}
+			else{
+				bool id_iso = (mu._isMedium) && (mu._pfRelIso04_fsr<0.25);
+				if(!id_iso) continue;
+			}
+			goodmuons->push_back(std::move(mu));
+		}
+
+		if(goodmuons->size()<2) continue;
 
 		Muon dimuon;	// Pull the dimuon parameters (mass, pt, etc.) out of categorize ().
 
@@ -1855,12 +1877,13 @@ void process()
 			}
 			else if(year==2024){
 				std::string e;
-				if(__isNtuple){
-					e="H";
-				}
-				else{
-					e = "CDEFGHI";
-				}
+//				if(__isNtuple){
+//					e="H";
+//				}
+//				else{
+//					e = "CDEFGHI";
+//				}
+				e = "CDEFGHI";
 				puName = "Collisions24_" + e + "_goldenJSON";
 			}
 		}
@@ -1889,8 +1912,6 @@ void process()
 		cat_isGGH = false;
 		cat_isVBF = false;
 		bveto = false;
-		electronveto = vetoElectrons(electrons);
-		extramuonveto = vetoExtraMuons(muons, year);
 
 //		Selections
 //
@@ -1943,11 +1964,14 @@ void process()
 //		setNoMuonCuts.hFsrPhotonphi->Fill(phi);
 //		setNoMuonCuts.hFsrPhotonpteta->Fill(eta, pt);
 
+		electronveto = vetoElectrons(electrons);
+		extramuonveto = vetoExtraMuons(muons, year);
 		if(electronveto /*&& !__isNtuple*/) continue;			// Veto disabled for ROUND0, re-enabled for ROUND1.
 		if(extramuonveto) continue;
 
 //		prepare the pairs of muons
 //
+
 		bool dve_dlinnyx_spichki = false;	// Писатель: Что я сам выбрал? ОДНУ ДЛИННУЮ СРИЧКУ ИЗ ДВУХ ДЛИННЫХ!?
 		for (analysis::core::Muons::const_iterator it=muons->begin(); it!=muons->end(); ++it){
 			for (analysis::core::Muons::const_iterator jt=(it+1); jt!=muons->end(); ++jt)
@@ -1990,8 +2014,10 @@ void process()
 				const char* muiso1_key = (muons1.at(0)._ptfsr<30) ? "NUM_TightPFIso_DEN_TightID" : "NUM_LoosePFIso_DEN_MediumID";
 				const char* muiso2_key = (muons2.at(0)._ptfsr<30) ? "NUM_TightPFIso_DEN_TightID" : "NUM_LoosePFIso_DEN_MediumID";
 				const char* mutrig_key = (triggerMuon->_ptfsr<30) ? "NUM_IsoMu24_DEN_CutBasedIdTight_and_PFIsoTight" : "NUM_IsoMu24_DEN_CutBasedIdMedium_and_PFIsoMedium";
-				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptfsr, muons1.at(0)._eta, year, "nominal", *cset_muonZ, muid1_key);
-				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muid2_key);
+				const double muid1_eta = (muons1.at(0)._ptfsr<30) ? muons1.at(0)._eta : std::abs(muons1.at(0)._eta);	// NUM_MediumID_DEN_TrackerMuons -> Range: [0.0, 2.4)
+				const double muid2_eta = (muons2.at(0)._ptfsr<30) ? muons2.at(0)._eta : std::abs(muons2.at(0)._eta);	// NUM_MediumID_DEN_TrackerMuons -> Range: [0.0, 2.4)
+				sf_muid1 *= muon_ID_SF(muons1.at(0)._ptfsr, muid1_eta, year, "nominal", *cset_muonZ, muid1_key);
+				sf_muid2 *= muon_ID_SF(muons2.at(0)._ptfsr, muid2_eta, year, "nominal", *cset_muonZ, muid2_key);
 				sf_muiso1 *= muon_ISO_SF(muons1.at(0)._ptfsr, muons1.at(0)._eta, year, "nominal", *cset_muonZ, muiso1_key);
 				sf_muiso2 *= muon_ISO_SF(muons2.at(0)._ptfsr, muons2.at(0)._eta, year, "nominal", *cset_muonZ, muiso2_key);
 				sf_mutrig = (triggerMuon) ? muon_HLT_SF(triggerMuon->_ptfsr, triggerMuon->_eta, year, "nominal", *cset_muonZ, mutrig_key) : 1.;	// pt >= 26, -2.4 < eta < 2.4
